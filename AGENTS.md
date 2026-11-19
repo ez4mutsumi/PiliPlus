@@ -15,7 +15,7 @@ main    217fb54f  Release 2.2.1
 feat/trial-quality  1936354c  feat(video): 支持无限试用会员画质
 ```
 
-功能补丁序列另存于 `../workspace/patched/trial-quality.mbox`（3 个提交），上游更新后可 `git am` 重新套用。
+功能补丁序列另存于 `../workspace/patched/trial-quality.mbox`（4 个提交），上游更新后可 `git am` 重新套用。
 套用步骤与冲突对照表见 `../workspace/patched/README.md`。
 
 ## 功能原理（改代码前必须理解）
