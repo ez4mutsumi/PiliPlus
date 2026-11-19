@@ -35,6 +35,13 @@ List<SettingsModel> get videoSettings => [
     setKey: SettingBoxKey.p1080,
     defaultVal: true,
   ),
+  const SwitchModel(
+    title: '无限试用会员画质',
+    subtitle: '非大会员账号也可试用 1080P+、4K 等会员画质，能否试用取决于官方接口',
+    leading: Icon(Icons.workspace_premium_outlined),
+    setKey: SettingBoxKey.trialVipQuality,
+    defaultVal: false,
+  ),
   NormalModel(
     title: 'B站定向流量支持',
     subtitle: '若套餐含B站定向流量，则会自动使用。可查阅运营商的流量记录确认。',

@@ -329,6 +329,23 @@ class VideoItem extends BaseItem {
 class AudioItem extends BaseItem {
   late String quality;
 
+  AudioItem({
+    required super.id,
+    super.baseUrl,
+    super.backupUrl,
+    super.bandWidth,
+    super.mimeType,
+    super.codecs,
+    super.width,
+    super.height,
+    super.frameRate,
+    super.sar,
+    super.startWithSap,
+    super.segmentBase,
+    super.codecid,
+    required this.quality,
+  });
+
   AudioItem.fromJson(Map<String, dynamic> json) : super.fromJson(json) {
     quality = AudioQuality.fromCode(json['id']).desc;
   }
@@ -356,6 +373,7 @@ class FormatItem {
     this.newDesc,
     this.displayDesc,
     this.codecs,
+    this.needVip,
   });
 
   int? quality;
@@ -363,6 +381,7 @@ class FormatItem {
   String? newDesc;
   String? displayDesc;
   List<String>? codecs;
+  bool? needVip;
 
   FormatItem.fromJson(Map<String, dynamic> json) {
     quality = json['quality'];
@@ -370,6 +389,7 @@ class FormatItem {
     newDesc = json['new_description'];
     displayDesc = json['display_desc'];
     codecs = (json['codecs'] as List?)?.fromCast<String>();
+    needVip = json['need_vip'];
   }
 }
 

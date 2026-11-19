@@ -50,6 +50,10 @@ abstract final class GrpcUrl {
   static const sessionDetail = '$im/SessionDetail';
   static const updateAck = '$im/UpdateAck';
 
+  // playurl
+  static const playViewUnite =
+      '/bilibili.app.playerunite.v1.Player/PlayViewUnite';
+
   // view
   static const viewunite = '/bilibili.app.viewunite.v1.View';
   static const view = '$viewunite/View';

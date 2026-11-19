@@ -1,3 +1,4 @@
+import 'package:PiliPlus/grpc/url.dart';
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
 
@@ -107,6 +108,7 @@ abstract final class ApiType {
       Api.ogvUrl,
       Api.tvPlayUrl,
       Api.videoshot,
+      GrpcUrl.playViewUnite,
     },
   };
 
