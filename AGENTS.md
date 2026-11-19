@@ -15,7 +15,7 @@ main    217fb54f  Release 2.2.1
 feat/trial-quality  1936354c  feat(video): 支持无限试用会员画质
 ```
 
-功能补丁另存于 `../workspace/patched/0001-feat-video-trial-quality.patch`，上游更新后可 `git am` 重新套用。
+功能补丁序列另存于 `../workspace/patched/trial-quality.mbox`（3 个提交），上游更新后可 `git am` 重新套用。
 套用步骤与冲突对照表见 `../workspace/patched/README.md`。
 
 ## 功能原理（改代码前必须理解）
@@ -141,4 +141,4 @@ flutter build apk --release --split-per-abi --dart-define-from-file=pili_release
 
 - 功能分支 `feat/trial-quality`；上游更新时 `git fetch origin && git rebase origin/main`。
 - 不要提交构建产物、`pili_release.json`、临时探针脚本、日志文件。
-- 改动导出为补丁：`git format-patch -1 HEAD -o ../workspace/patched/`。
+- 改动导出为补丁序列：`git format-patch origin/main..HEAD --stdout > ../workspace/patched/trial-quality.mbox`。
