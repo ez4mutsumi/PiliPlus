@@ -5,6 +5,7 @@ import 'dart:math' show max, min;
 import 'dart:ui' as ui;
 
 import 'package:PiliPlus/common/assets.dart';
+import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -844,6 +845,22 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
   }
 
+  static bool _isAppStream(DataSource dataSource) {
+    // App 下发的地址带 platform=android（可能被编码为 platform%3Dandroid）
+    bool check(String? url) =>
+        url != null &&
+        url.isNotEmpty &&
+        (url.contains('platform=android') ||
+            url.contains('platform%3Dandroid') ||
+            url.contains('build=7760700') ||
+            url.contains('build%3D7760700'));
+    // 只按视频源判断：试看音频在两种请求头下都可用，网页视频仍需 PC 头。
+    return switch (dataSource) {
+      NetworkSource(:final videoSource) => check(videoSource),
+      _ => false,
+    };
+  }
+
   Future<Player> _initPlayer() async {
     assert(_videoPlayerController == null);
     final opt = {
@@ -884,8 +901,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       player.setProperty('force-window', 'no');
     }
 
-    player.setMediaHeader(userAgent: BrowserUa.pc, referer: HttpString.baseUrl);
-
     _startListeners(player);
 
     return player;
@@ -922,6 +937,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }
     }
 
+    // App 下发的播放地址（如会员画质试看流）只接受 App UA 且不能携带 Referer，
+    // 否则 CDN 返回 403。
+    final isAppStream = _isAppStream(dataSource);
+    player.setMediaHeader(
+      userAgent: isAppStream ? Constants.userAgentApp : BrowserUa.pc,
+      referer: isAppStream ? '' : HttpString.baseUrl,
+    );
     final Map<String, String> extras = {
       if (dataSource is FileSource)
         'cache': 'no'

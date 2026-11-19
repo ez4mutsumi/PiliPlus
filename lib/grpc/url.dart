@@ -49,6 +49,10 @@ abstract final class GrpcUrl {
   static const getTotalUnread = '$im/GetTotalUnread';
   static const sessionDetail = '$im/SessionDetail';
 
+  // playurl
+  static const playViewUnite =
+      '/bilibili.app.playerunite.v1.Player/PlayViewUnite';
+
   // view
   static const viewunite = '/bilibili.app.viewunite.v1.View';
   static const view = '$viewunite/View';

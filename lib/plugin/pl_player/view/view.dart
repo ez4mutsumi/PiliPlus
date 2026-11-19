@@ -51,6 +51,7 @@ import 'package:PiliPlus/plugin/pl_player/widgets/forward_seek.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/mpv_convert_webp.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/play_pause_btn.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/simple_video_texture.dart';
+import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/cache_manager.dart';
 import 'package:PiliPlus/utils/connectivity_utils.dart';
@@ -66,6 +67,7 @@ import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:collection/collection.dart';
@@ -762,6 +764,11 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                 (index) {
                   final item = videoFormat[index];
                   final enabled = availableQa.contains(item.quality);
+                  final isTrial =
+                      enabled &&
+                      item.needVip == true &&
+                      Pref.trialVipQuality &&
+                      !Accounts.isVideoVip;
                   return PopupMenuItem<int>(
                     enabled: enabled,
                     height: 35,
@@ -790,14 +797,41 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                         );
                       }
                     },
-                    child: Text(
-                      item.newDesc ?? item.quality.toString(),
-                      style: enabled
-                          ? const TextStyle(color: Colors.white, fontSize: 13)
-                          : const TextStyle(
-                              color: Color(0x62FFFFFF),
-                              fontSize: 13,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 5,
+                      children: [
+                        Text(
+                          item.newDesc ?? item.quality.toString(),
+                          style: enabled
+                              ? const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                )
+                              : const TextStyle(
+                                  color: Color(0x62FFFFFF),
+                                  fontSize: 13,
+                                ),
+                        ),
+                        if (isTrial)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 1,
                             ),
+                            decoration: BoxDecoration(
+                              color: const Color(0x33FFC107),
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                            child: const Text(
+                              '试看',
+                              style: TextStyle(
+                                color: Color(0xFFFFC107),
+                                fontSize: 10,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   );
                 },

@@ -55,7 +55,12 @@ class AccountManager extends Interceptor {
     final isApp = path.startsWith(HttpString.appBaseUrl);
 
     if (isApp && options.responseType == ResponseType.bytes) {
-      options.headers.addAll(account.grpcHeaders);
+      final customHeaders = options.extra['grpcHeaders'];
+      options.headers.addAll(
+        customHeaders is Map<String, String>
+            ? customHeaders
+            : account.grpcHeaders,
+      );
       return handler.next(options);
     }
 

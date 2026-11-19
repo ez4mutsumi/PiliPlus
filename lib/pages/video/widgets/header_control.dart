@@ -808,6 +808,11 @@ class HeaderControlState extends State<HeaderControl>
                   itemBuilder: (context, index) {
                     final item = videoFormat[index];
                     final isCurr = currentVideoQa.code == item.quality;
+                    final isTrial =
+                        item.needVip == true &&
+                        availableQa.contains(item.quality) &&
+                        Pref.trialVipQuality &&
+                        !Accounts.isVideoVip;
                     return ListTile(
                       dense: true,
                       onTap: () async {
@@ -840,15 +845,42 @@ class HeaderControlState extends State<HeaderControl>
                         horizontal: 20,
                       ),
                       title: Text(item.newDesc!),
-                      trailing: isCurr
-                          ? Icon(
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 6,
+                        children: [
+                          if (isTrial)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.primary.withValues(
+                                  alpha: 0.12,
+                                ),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                '试看',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: theme.colorScheme.primary,
+                                ),
+                              ),
+                            ),
+                          if (isCurr)
+                            Icon(
                               Icons.done,
                               color: theme.colorScheme.primary,
                             )
-                          : Text(
+                          else
+                            Text(
                               item.format!,
                               style: subTitleStyle,
                             ),
+                        ],
+                      ),
                     );
                   },
                 ),

@@ -10,6 +10,7 @@ import 'package:PiliPlus/common/widgets/scaffold/mini_scaffold.dart';
 import 'package:PiliPlus/grpc/bilibili/app/listener/v1.pbenum.dart'
     show PlaylistSource;
 import 'package:PiliPlus/grpc/dm.dart';
+import 'package:PiliPlus/grpc/playurl.dart';
 import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/fav.dart';
 import 'package:PiliPlus/http/init.dart';
@@ -830,6 +831,59 @@ class VideoDetailController extends GetxController
     }
   }
 
+  static bool _trialTipShown = false;
+
+  /// 会员画质试看：网页接口不会给非会员下发高画质流，
+  /// 这里额外请求 App 的试看接口，把可试看的画质合并进当前 DASH 列表。
+  Future<void> _mergeTrialVideoStreams() async {
+    final trialAccount = Accounts.video.isLogin
+        ? Accounts.video
+        : Accounts.main;
+    if (!Pref.trialVipQuality ||
+        !trialAccount.isLogin ||
+        (trialAccount == Accounts.main && Accounts.isMainVip) ||
+        (!isUgc && videoType != VideoType.pgc)) {
+      return;
+    }
+    final dash = data.dash;
+    if (dash?.video == null) return;
+    final trialEpId = epId;
+    if (trialEpId == null && !isUgc) return;
+
+    final res = await PlayUrlGrpc.trialStreams(
+      account: trialAccount,
+      aid: trialEpId == null ? aid : null,
+      bvid: trialEpId == null ? bvid : null,
+      cid: cid.value,
+      qn: VideoQuality.hdrVivid.code,
+      seasonId: trialEpId == null ? null : seasonId,
+      epId: trialEpId,
+      supportFormats: data.supportFormats,
+    );
+    // 必须同时拿到 App 音频：App 视频要求 App UA/无 Referer，
+    // 网页音频要求 PC UA/Referer，混用会导致音频 403、整条 EDL 打不开。
+    if (res case Success(:final response)
+        when response.video.isNotEmpty && response.audio.isNotEmpty) {
+      dash!.video!.merge(response.video);
+      dash.audio = response.audio;
+      return;
+    }
+
+    final formats = data.supportFormats;
+    final video = dash!.video!;
+    final available = video.availableVideoQualities;
+    if (!_trialTipShown &&
+        formats != null &&
+        formats.any((e) => e.quality != null && !available.contains(e.quality))) {
+      _trialTipShown = true;
+      SmartDialog.showToast(
+        res is Error
+            ? '会员画质试看请求失败：${res.errMsg}'
+            : '未获取到会员画质试看流，当前账号可能没有试用额度',
+      );
+    }
+  }
+
   Volume? volume;
 
   // 视频链接
@@ -875,7 +929,10 @@ class VideoDetailController extends GetxController
 
     if (result case Success(:final response)) {
       data = response;
-      if (data.dash != null) await _supplementVideoQualities();
+      if (data.dash != null) {
+        await _supplementVideoQualities();
+        await _mergeTrialVideoStreams();
+      }
 
       languages.value = data.language?.items;
       currLang.value = data.curLanguage;
