@@ -854,9 +854,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             url.contains('platform%3Dandroid') ||
             url.contains('build=7760700') ||
             url.contains('build%3D7760700'));
-    // 只按视频源判断：试看音频在两种请求头下都可用，网页视频仍需 PC 头。
     return switch (dataSource) {
-      NetworkSource(:final videoSource) => check(videoSource),
+      NetworkSource(:final videoSource, :final audioSource) =>
+        check(videoSource) || check(audioSource),
       _ => false,
     };
   }

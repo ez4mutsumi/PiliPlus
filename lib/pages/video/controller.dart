@@ -137,6 +137,8 @@ class VideoDetailController extends GetxController
   double get uiScale => plPlayerController.uiScale;
 
   late VideoItem firstVideo;
+  /// App 下发的音频流（与试看视频配套，请求头必须一致）
+  List<AudioItem>? _trialAudio;
   String? videoUrl;
   String? audioUrl;
   Duration? defaultST;
@@ -660,6 +662,17 @@ class VideoDetailController extends GetxController
     }
   }
 
+  static bool _isAppUrl(String? url) =>
+      url != null &&
+      (url.contains('platform=android') || url.contains('platform%3Dandroid'));
+
+  /// 当前视频流对应的音频列表：App 视频必须配 App 音频，
+  /// 网页视频必须配网页音频，混用会因请求头互斥而 403。
+  List<AudioItem>? get _currentAudioList =>
+      _isAppUrl(firstVideo.baseUrl) && _trialAudio != null
+      ? _trialAudio
+      : data.dash?.audio;
+
   VideoItem findVideoByQa(int qa, {bool setCodecs = false}) {
     /// 根据currentVideoQa和currentDecodeFormats 重新设置videoUrl
     final videoList = data.dash!.video!.where((i) => i.id == qa).toList();
@@ -709,11 +722,14 @@ class VideoDetailController extends GetxController
 
     /// 根据currentAudioQa 重新设置audioUrl
     if (currentAudioQa != null) {
-      final firstAudio = data.dash!.audio!.firstWhere(
-        (i) => i.id == currentAudioQa!.code,
-        orElse: () => data.dash!.audio!.first,
-      );
-      audioUrl = VideoUtils.getCdnUrl(firstAudio.playUrls, isAudio: true);
+      final audioList = _currentAudioList;
+      if (audioList != null && audioList.isNotEmpty) {
+        final firstAudio = audioList.firstWhere(
+          (i) => i.id == currentAudioQa!.code,
+          orElse: () => audioList.first,
+        );
+        audioUrl = VideoUtils.getCdnUrl(firstAudio.playUrls, isAudio: true);
+      }
     }
 
     playerInit();
@@ -865,7 +881,7 @@ class VideoDetailController extends GetxController
     if (res case Success(:final response)
         when response.video.isNotEmpty && response.audio.isNotEmpty) {
       dash!.video!.merge(response.video);
-      dash.audio = response.audio;
+      _trialAudio = response.audio;
       return;
     }
 
@@ -1035,7 +1051,7 @@ class VideoDetailController extends GetxController
       videoUrl = VideoUtils.getCdnUrl(firstVideo.playUrls);
 
       AudioItem? firstAudio;
-      final audioList = dash.audio;
+      final audioList = _currentAudioList;
       if (audioList != null && audioList.isNotEmpty) {
         firstAudio = VideoUtils.findTargetAudio(
           audioList,
