@@ -2,20 +2,22 @@
 
 面向接手者的现状说明与操作约束。**动手前先读完本文**。
 
+日常维护流程（同步主线、保留并验证画质解锁、构建 Windows 与 Android）按项目 skill `piliplus-maintenance` 执行：`.agents/skills/piliplus-maintenance/SKILL.md`。
+
 ## 项目现状
 
-本仓库是 [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) 的本地工作副本，基于上游 `2.2.1`（提交 `217fb54f`），
+本仓库是 [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) 的本地工作副本，已跟随上游 `main`（提交 `72422c23d`，2026-12-21），
 当前分支 `feat/trial-quality` 新增了一个功能：**无限试用会员画质**（移植自 BiliRoamingX 的 Trial quality）。
 
 上游关系：
 
 ```
 origin  https://github.com/bggRGjQaUbCoE/PiliPlus.git
-main    217fb54f  Release 2.2.1
-feat/trial-quality  1936354c  feat(video): 支持无限试用会员画质
+main    72422c23d  upgrade deps（当前上游主线）
+feat/trial-quality  基于 main 的功能/音频修复/文档提交（当前共 6 个提交，见 git log）
 ```
 
-功能补丁序列另存于 `../workspace/patched/trial-quality.mbox`（4 个提交），上游更新后可 `git am` 重新套用。
+功能补丁序列另存于 `../workspace/patched/trial-quality.mbox`（6 个提交），上游更新后可 `git am` 重新套用。
 套用步骤与冲突对照表见 `../workspace/patched/README.md`。
 
 ## 功能原理（改代码前必须理解）
@@ -49,12 +51,14 @@ DASH 地址完整，只在响应里标记 `need_vip`，限制由客户端执行�
 
 ## 构建与验证
 
-工具链固定在 `F:/AI/project/Temp/sdk/flutter`（Flutter 3.47.9 / Dart 3.13.7），**不要用系统里的旧 Flutter**。
-上游要求 Flutter 3.47.9，旧版会在 `pub get` 阶段直接失败。
+工具链固定在 `F:/CodeEnv/flutter`（Flutter 3.50.3 / Dart 3.14.3），**不要用系统里的旧 Flutter**。
+上游要求 Flutter 3.50.3，旧版会在 `pub get` 阶段直接失败。当前 SDK 已 checkout 到 `3.50.3`（工作区干净）；
+构建前按平台执行 `patch.ps1`。切换平台前先执行 `git -C F:/CodeEnv/flutter reset --hard HEAD`
+（`patch.ps1 android` 会自动重置，`windows` 不会）。
 
 ```powershell
 # 统一用 Windows 风格 PATH，bash 里 export 的 PATH 不会正确传给 Windows 子进程
-$env:Path = 'F:\AI\project\Temp\workspace\tmp;F:\AI\project\Temp\sdk\flutter\bin;' + $env:Path
+$env:Path = 'F:\AI\project\Temp\workspace\tmp;F:\CodeEnv\flutter\bin;' + $env:Path
 $env:PUB_HOSTED_URL = 'https://pub.dev'
 ```
 
@@ -83,6 +87,7 @@ flutter build windows --release --dart-define-from-file=pili_release.json --no-p
 ```
 
 `pili_release.json` 由 `lib/scripts/build.ps1` 生成（内容为版本/提交号），已加入 `.gitignore`。
+`build.ps1` 会临时改写 `pubspec.yaml` 的版本号，构建完成后用 `git checkout -- pubspec.yaml` 还原，不要提交。
 产物：`build/windows/x64/runner/Release/`（需整个目录分发）。
 
 环境要求与坑：
@@ -105,6 +110,10 @@ flutter build apk --release --split-per-abi --dart-define-from-file=pili_release
 环境要求与坑：
 
 - 先执行 `lib/scripts/patch.ps1 android`（含 Android 专用的 bottom_sheet 补丁）。
+  注意该脚本在 Windows 上查找 `~/.pub-cache`，而本机 pub 缓存在 `%LOCALAPPDATA%\Pub\Cache`，
+  因此 `material_ui` 补丁会因路径不存在而失败（Flutter SDK 补丁本身已应用）。需在真实缓存目录中
+  删除并重新 `flutter pub get` 获取干净的 `material_ui`，再按脚本顺序应用 `lib/scripts/material/*.patch`
+  （Android 额外需要 `bottom_sheet_android.patch`）。
 - `compileSdk = 37`，SDK 里安装的是 `platforms;android-37.0`，AGP 找的是 `platforms/android-37`。
   已在本机建立目录联接（junction）：
   `mklink /J F:\CodeEnv\AndroidStudioSDK\platforms\android-37 F:\CodeEnv\AndroidStudioSDK\platforms\android-37.0`
@@ -126,6 +135,9 @@ flutter build apk --release --split-per-abi --dart-define-from-file=pili_release
 
 ## 调试经验（避免重复踩坑）
 
+- **跳过广告（空降助手）**：主线已修复，并随 rebase 带入。`e80cf062c` 将默认服务器切到 `https://bsb.prts.cc`，
+  `0a095bd27`（PR #3712）在 HTTP/2 的 ALPN 中同时声明 `http/1.1`，解决仅支持 HTTP/1.1 的服务器握手失败。
+  当前 `https://bsb.prts.cc/api/ready` 返回 200，`skipSegments` 可正常返回片段；无需再另行移植分支。
 - **网络**：访问 B 站/国内站点不要挂代理；只有 GitHub 等境外站点才用 `http://127.0.0.1:10808`。
 - **请求头验证**：CDN 对 UA/Referer 敏感，改动取流逻辑后用 `curl` 跑组合矩阵：
   `App UA + 无 Referer` / `PC UA + Referer`，区间请求 `-r 0-1023`，看 206/403。
