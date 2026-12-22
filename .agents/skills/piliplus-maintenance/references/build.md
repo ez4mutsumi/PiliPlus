@@ -103,10 +103,11 @@ foreach ($apk in 'F:\Code\pili\workspace\artifacts\app-arm64-v8a-release.apk','F
 
 ### GitHub Release（tag 自动触发）
 
-- `.github/workflows/build.yml` 增加了 `on.push.tags: ['v*']`。推送 `v*` tag（例 `v2.2.1-5698`）时只跑 Android + win_x64；成功后 `softprops/action-gh-release@v3` 把三个 APK、`PiliPlus_windows_<version>_x64_portable.zip`、`PiliPlus_windows_<version>_x64_setup.exe` 上传到同名 GitHub Release。
-  命令：`git tag v2.2.1-5698 <要发布的 commit>`，然后 `git push origin v2.2.1-5698`。
-- 也可手动 `gh workflow run build.yml ... -f tag=v2.2.1-5698`（其他平台 input 仍要 false）；tag 留空只上传 Actions artifacts，不发 Release。两个平台的 Release step 都设了 `target_commitish: ${{ github.sha }}`，手动填一个尚未存在的 tag 时它会指向本次 HEAD，而不是仓库默认分支。
-- `win_x64.yml` 的 Release 条件改用 `inputs.tag`（由 `workflow_call` 传入）；tag push 时主 workflow 传 `github.ref_name`。
+- `.github/workflows/build.yml` 增加了 `on.push.tags: ['v*']`。推送 `v*` tag（例 `v2.2.1-<versionCode>`）时 android、win_x64、ios、mac、linux_x64 五个平台 job 都会运行；全部 success 后，唯一的 `release` job 用 `actions/download-artifact@v7`（`path: release-assets`、`merge-multiple: true`）下载本轮 GitHub Actions 构建产物，再交给 `softprops/action-gh-release@v3` 发同名 Release。**Release 资产只来自本轮 Actions artifacts，不读取本地 `workspace/artifacts`**。
+- 发布资产：Android 3 个 APK、Windows portable zip + setup.exe、Linux tar.gz/deb/rpm/AppImage、macOS dmg、iOS ipa。单个平台 workflow 的旧 Release step 已删除，只保留 `upload-artifact`；不要再加回，否则会与统一 release 重复/并发发布。
+- 触发方式：`git tag v2.2.1-<versionCode> <commit>` 后 `git push origin v2.2.1-<versionCode>`；或在 Actions 页面 / `gh workflow run build.yml ... -f tag=v2.2.1-<versionCode>` 手动填 tag（只发布本次 inputs 启用的平台）。`tag` 留空只上传 artifacts、不发 Release。`release` job 设了 `target_commitish: ${{ github.sha }}`，新 tag 会指向本次 HEAD。
+- `release` job 的门槛：`if` 要求 `!cancelled()`、`needs.*.result` 无 `failure` / `cancelled`，且 tag push 时无 `skipped`；五个 build job 任一失败或被取消则不会发残缺 Release。手动 workflow_dispatch 允许只启用部分平台（其它 skipped）。
+- 注意 iOS/macOS 使用 `macos-26`；本 fork 曾遇到 runner 容量不足，两个 job 在 15 分钟内未获分配（`steps=0`）被 cancelled。遇到这种情况重跑该 run / 等容量恢复；发布前确认五个 build job 都 success。
 
 ## 常见错误
 

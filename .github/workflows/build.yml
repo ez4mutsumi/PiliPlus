@@ -118,15 +118,6 @@ jobs:
                   done
               shell: bash
 
-            - name: Release
-              if: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.tag != '') || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) }}
-              uses: softprops/action-gh-release@v3
-              with:
-                  tag_name: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.tag) || github.ref_name }}
-                  name: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.tag) || github.ref_name }}
-                  target_commitish: ${{ github.sha }}
-                  files: PiliPlus_android_*.apk
-
             - name: 上传
               uses: actions/upload-artifact@v7
               with:
@@ -149,18 +140,18 @@ jobs:
                   path: PiliPlus_android_*_x86_64.apk
 
     ios:
-        if: ${{ (github.event_name == 'pull_request' && github.repository == 'bggRGjQaUbCoE/PiliPlus') || github.event.inputs.build_ios == 'true' }}
+        if: ${{ (github.event_name == 'pull_request' && github.repository == 'bggRGjQaUbCoE/PiliPlus') || github.event.inputs.build_ios == 'true' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) }}
         uses: ./.github/workflows/ios.yml
         permissions: write-all
         with:
-            tag: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || '' }}
+            tag: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.tag) || (github.event_name == 'push' && github.ref_name) || '' }}
 
     mac:
-        if: ${{ github.event.inputs.build_mac == 'true' }}
+        if: ${{ github.event.inputs.build_mac == 'true' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) }}
         uses: ./.github/workflows/mac.yml
         permissions: write-all
         with:
-            tag: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || '' }}
+            tag: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.tag) || (github.event_name == 'push' && github.ref_name) || '' }}
 
     win_x64:
         if: ${{ (github.event_name == 'pull_request' && github.repository == 'bggRGjQaUbCoE/PiliPlus') || github.event.inputs.build_win_x64 == 'true' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) }}
@@ -170,8 +161,32 @@ jobs:
             tag: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.tag) || (github.event_name == 'push' && github.ref_name) || '' }}
 
     linux_x64:
-        if: ${{ github.event.inputs.build_linux_x64 == 'true' }}
+        if: ${{ github.event.inputs.build_linux_x64 == 'true' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) }}
         uses: ./.github/workflows/linux_x64.yml
         permissions: write-all
         with:
-            tag: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || '' }}
+            tag: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.tag) || (github.event_name == 'push' && github.ref_name) || '' }}
+
+    release:
+        name: Publish GitHub Release
+        needs: [android, win_x64, ios, mac, linux_x64]
+        if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && !contains(needs.*.result, 'skipped')) || (github.event_name == 'workflow_dispatch' && github.event.inputs.tag != '')) }}
+        runs-on: ubuntu-latest
+        permissions: write-all
+        steps:
+            - name: Download GitHub Actions build artifacts
+              uses: actions/download-artifact@v7
+              with:
+                  path: release-assets
+                  merge-multiple: true
+
+            - name: List release assets
+              run: ls -lh release-assets
+
+            - name: Publish GitHub Release
+              uses: softprops/action-gh-release@v3
+              with:
+                  tag_name: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.tag) || github.ref_name }}
+                  name: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.tag) || github.ref_name }}
+                  target_commitish: ${{ github.sha }}
+                  files: release-assets/*
