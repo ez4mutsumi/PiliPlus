@@ -15,10 +15,10 @@
 origin    https://github.com/ez4mutsumi/PiliPlus.git     # 个人 fork；feat/trial-quality 推送目标与 GitHub Actions 仓库
 upstream  https://github.com/bggRGjQaUbCoE/PiliPlus.git  # 上游主线，rebase 基准
 main      72422c23d  upgrade deps（当前上游基线 upstream/main）
-feat/trial-quality  基于 upstream/main 的功能/音频修复/文档提交（当前共 13 个提交，见 git log）
+feat/trial-quality  基于 upstream/main 的功能/音频修复/文档提交（当前共 14 个提交，见 git log）
 ```
 
-功能补丁序列另存于 `../workspace/patched/trial-quality.mbox`（13 个提交），上游更新后可 `git am` 重新套用。
+功能补丁序列另存于 `../workspace/patched/trial-quality.mbox`（14 个提交），上游更新后可 `git am` 重新套用。
 套用步骤与冲突对照表见 `../workspace/patched/README.md`。
 
 ## 功能原理（改代码前必须理解）
@@ -138,7 +138,7 @@ flutter build apk --release --split-per-abi --dart-define-from-file=pili_release
 - fork `ez4mutsumi/PiliPlus` 的 `.github/workflows/build.yml` 支持 `workflow_dispatch` 与 `push.tags: ['v*']`。`workflow_dispatch` 的 inputs 默认全 `true`，**手动 Run workflow 默认会自动发 Release**（tag 留空时自动生成 `v<version>-<versionCode>`）；只做本地维护验证时显式关闭其他平台并加 `skip_release=true`：
   `gh workflow run build.yml -R ez4mutsumi/PiliPlus --ref feat/trial-quality -f build_android=true -f build_win_x64=true -f build_ios=false -f build_mac=false -f build_linux_x64=false -f skip_release=true`
 - **Release 直接来自 GitHub Actions 构建产物**：推 `v*` tag（例 `git tag v2.2.1-<versionCode> <commit>`、`git push origin v2.2.1-<versionCode>`）会同时跑 android、win_x64、ios、mac、linux_x64 五个平台；全部 success 后唯一的 `release` job 用 `actions/download-artifact@v7` 下载本轮 Actions artifacts，再由 `softprops/action-gh-release@v3` 发布为同名 GitHub Release。资产：Android 3 个 APK、Windows portable zip + setup.exe、Linux tar.gz/deb/rpm/AppImage、macOS dmg、iOS ipa；不再由单个平台各自发 Release，也不读取本地 `workspace/artifacts`。任一平台失败/cancelled/skipped 时 release job 不发布（避免残缺资产）。 release job 下载前还会用 GitHub API 逐个核对 build job 的 conclusion：required job 不是 success 就退出（`needs.*.result` 在 runner 未分配而 cancelled 时可能错误地是 success，不能作为唯一门禁）。
-- **手动 Run workflow**：保持默认全平台 inputs、tag 留空就是“一键全平台构建 + Release”，`release` job 会用 pubspec 的版本和 `git rev-list --count HEAD` 自动生成 `v<version>-<versionCode>` 作为 tag；自定义 tag 就填在 `tag` 里。只验证不发布就加 `-f skip_release=true`（此时只上传 Actions artifacts）。单一 release job 已设 `target_commitish: ${{ github.sha }}`，新建 tag 不会错误指向默认分支。iOS/macOS job 改用 `macos-15` runner 并在步骤中 `xcode-select` 到该镜像安装的 Xcode 26（`/Applications/Xcode_26*.app`；`macos-15` 默认是 Xcode 16.4）。此前 `macos-26` arm64 runner 两次在 15 分钟无 runner 分配被 cancelled（steps=0，注解是 capacity constraints）。
+- **手动 Run workflow**：保持默认全平台 inputs、tag 留空就是“一键全平台构建 + Release”，`release` job 会用 pubspec 的版本和 `git rev-list --count HEAD` 自动生成 `v<version>-<versionCode>` 作为 tag；自定义 tag 就填在 `tag` 里。只验证不发布就加 `-f skip_release=true`（此时只上传 Actions artifacts）。单一 release job 已设 `target_commitish: ${{ github.sha }}`，新建 tag 不会错误指向默认分支。iOS/macOS job 现在用 `macos-15-intel` runner，并在步骤中 `xcode-select` 到该镜像安装的 Xcode 26（`/Applications/Xcode_26*.app`；该 x64 镜像默认是 Xcode 16.4）。此前 `macos-26` 和 `macos-15` 的 arm64 runner 都多次在 15 分钟内无 runner 分配被 cancelled（steps=0，注解是 capacity constraints），所以切到 x64 pool。
 - 产物名：`PiliPlus_android_<versionName>_<abi>.apk`（三个 ABI）、`PiliPlus_windows_<version>_x64_portable.zip`、`PiliPlus_windows_<version>_x64_setup.exe`。日常用 `gh run list` / `gh run view <id> --json headSha,conclusion,jobs,url` 看状态即可；**不要 `gh run download` 或 `gh api .../artifacts` 下载 GitHub 产物重复验签**（省网络 I/O）。
 - 已一次性验证（2026-12-22，HEAD `e8a7749b8`，versionCode 5698，run 50980549291）：Android + win_x64 success；GitHub 三 APK 与本地同为 `71FB…` 证书、同为 versionCode 5698；Windows portable zip 84 个文件、setup.exe 为 `2.2.1+5698`。之后无需重复核对产物的证书/版本，只看 run 的 `headSha` 和 `conclusion`。
 

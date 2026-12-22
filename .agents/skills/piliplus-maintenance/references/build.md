@@ -107,7 +107,7 @@ foreach ($apk in 'F:\Code\pili\workspace\artifacts\app-arm64-v8a-release.apk','F
 - 发布资产：Android 3 个 APK、Windows portable zip + setup.exe、Linux tar.gz/deb/rpm/AppImage、macOS dmg、iOS ipa。单个平台 workflow 的旧 Release step 已删除，只保留 `upload-artifact`；不要再加回，否则会与统一 release 重复/并发发布。
 - 触发方式：`git tag v2.2.1-<versionCode> <commit>` 后 `git push origin v2.2.1-<versionCode>`；或 **在 Actions 页面手动 Run workflow / `gh workflow run build.yml`，默认 inputs 是全平台**。手动触发时 `tag` 留空会自动生成 `v<version>-<versionCode>`（读取 pubspec 版本 + `git rev-list --count HEAD`），填了就用自定义 tag；只验证不发布就勾 `skip_release` / 加 `-f skip_release=true`（此时只上传 artifacts）。`release` job 设了 `target_commitish: ${{ github.sha }}`，新 tag 会指向本次 HEAD。
 - `release` job 的 `if` 只判断触发类型（tag push 或 `workflow_dispatch` 且 `skip_release != true`），不依赖 `needs.*.result`（GitHub 在 runner 未分配而 cancelled 时会把 needs result 误报成 success）。进入 job 后第一个 step 用 GitHub jobs API 拉本次 run 的 job conclusions：tag push 要求 5 个 build job 全 success；手动触发要求所有 inputs 启用的 build job success，未启用 skipped 允许；有任何 failure/cancelled 或 required job 未 success 就 exit 1，不会下载/发布。
-- iOS/macOS job 使用 `macos-15` runner（2026-12 镜像内含 Xcode 26.3），步骤里 `xcode-select` 到最新的 `/Applications/Xcode_26*.app` 并导出 `DEVELOPER_DIR`；该镜像默认是 Xcode 16.4，但 iOS 26 的 SceneDelegate override 需要 Xcode 26 SDK。之前用 `macos-26` arm64 runner 时两次在 15 分钟内无 runner 被分配而 cancelled（steps=0，注解 `capacity constraints`），所以换到 macos-15 队列。
+- iOS/macOS job 使用 `macos-15-intel` (x64) runner（2026-12 镜像内含 Xcode 26.3），步骤里 `xcode-select` 到最新的 `/Applications/Xcode_26*.app` 并导出 `DEVELOPER_DIR`；该镜像默认是 Xcode 16.4，但 iOS 26 的 SceneDelegate override 需要 Xcode 26 SDK。`macos-26` 和 `macos-15` 的 arm64 runner 都多次在 15 分钟内无 runner 被分配而 cancelled（steps=0，注解 `capacity constraints`），所以切到 x64 pool。
 
 ## 常见错误
 
