@@ -58,14 +58,14 @@ DASH 地址完整，只在响应里标记 `need_vip`，限制由客户端执行�
 
 ```powershell
 # 统一用 Windows 风格 PATH，bash 里 export 的 PATH 不会正确传给 Windows 子进程
-$env:Path = 'F:\AI\project\Temp\workspace\tmp;F:\CodeEnv\flutter\bin;' + $env:Path
+$env:Path = 'F:\Code\pili\workspace\tmp;F:\CodeEnv\flutter\bin;' + $env:Path
 $env:PUB_HOSTED_URL = 'https://pub.dev'
 ```
 
 ### 依赖
 
 ```powershell
-cd F:\AI\project\Temp\piliplusE
+cd F:\Code\pili\piliplusE
 flutter pub get
 ```
 
@@ -82,7 +82,7 @@ dart analyze lib/grpc/playurl.dart lib/pages/video/controller.dart lib/plugin/pl
 ### Windows
 
 ```powershell
-cd F:\AI\project\Temp\piliplusE
+cd F:\Code\pili\piliplusE
 flutter build windows --release --dart-define-from-file=pili_release.json --no-pub
 ```
 
@@ -92,7 +92,7 @@ flutter build windows --release --dart-define-from-file=pili_release.json --no-p
 
 环境要求与坑：
 
-- 需要 NuGet：`F:\AI\project\Temp\workspace\tmp\nuget.exe` 必须在 PATH（`flutter_inappwebview_windows` 依赖它）。
+- 需要 NuGet：`F:\Code\pili\workspace\tmp\nuget.exe` 必须在 PATH（`flutter_inappwebview_windows` 依赖它）。
   CMake 会把路径缓存进 `build/windows/x64/CMakeCache.txt`，移动 nuget 后需同步改缓存或删构建目录。
 - 构建前确保没有旧的 `piliplus.exe` 在运行，否则 `WebView2Loader.dll` 被占用导致 MSB3027。
 - `lib/scripts/patch.ps1 windows` 会给 Flutter SDK 打补丁（`RenderParagraph.textPainter`、`MediaQuery.xxxOf` 等）。
@@ -101,7 +101,7 @@ flutter build windows --release --dart-define-from-file=pili_release.json --no-p
 ### Android
 
 ```powershell
-cd F:\AI\project\Temp\piliplusE
+cd F:\Code\pili\piliplusE
 $env:JAVA_HOME = 'F:\CodeEnv\AndroidStudio\jbr'            # JDK 21
 $env:ANDROID_HOME = 'F:\CodeEnv\AndroidStudioSDK'
 flutter build apk --release --split-per-abi --dart-define-from-file=pili_release.json --no-pub
@@ -126,10 +126,9 @@ flutter build apk --release --split-per-abi --dart-define-from-file=pili_release
 
 ## 工作区约束
 
-- **所有临时文件放 `F:\AI\project\Temp\workspace\tmp\`**，不要堆在 `Temp` 根目录。
+- **所有临时文件放 `F:\Code\pili\workspace\tmp\`**，不要堆在 `Temp` 根目录。
   临时脚本/探针用后删除；需要保留的放 `workspace/notes/`。
 - 产物统一放 `workspace/artifacts/`，补丁放 `workspace/patched/`，参考资料放 `workspace/reference/`。
-- `F:\AI\project\Temp\apk-audit` 是**另一个项目**，不要改动、不要删除。
 - 不要创建仓库外的新目录（尤其不要产生 `F:\f` 这类路径）。把 POSIX 路径传给 Windows 程序
   （如 `nuget.exe`、`git.exe`）时会被错误解析成 `F:\f\...`，一律用 `F:/...` 或相对路径。
 

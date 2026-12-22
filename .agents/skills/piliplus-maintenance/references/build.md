@@ -4,10 +4,10 @@
 
 ## 通用环境
 
-- 仓库：`F:\AI\project\Temp\piliplusE`，分支 `feat/trial-quality`。
+- 仓库：`F:\Code\pili\piliplusE`，分支 `feat/trial-quality`。
 - Flutter SDK：`F:\CodeEnv\flutter`（当前 3.50.3 / Dart 3.14.3，具体版本以 `pubspec.yaml` 的 `flutter:` 为准）。
-- 工作区：`F:\AI\project\Temp\workspace`（`tmp/` 临时、`artifacts/` 产物、`patched/` 补丁）。
-- PATH 需要包含：`F:\CodeEnv\flutter\bin` 与 `F:\AI\project\Temp\workspace\tmp`（提供 `nuget.exe`）。
+- 工作区：`F:\Code\pili\workspace`（`tmp/` 临时、`artifacts/` 产物、`patched/` 补丁）。
+- PATH 需要包含：`F:\CodeEnv\flutter\bin` 与 `F:\Code\pili\workspace\tmp`（提供 `nuget.exe`）。
 - 代理：访问 GitHub / gh / pub 使用 `HTTP_PROXY`、`HTTPS_PROXY` = `http://127.0.0.1:10808`；访问 B 站、`https://bsb.prts.cc` 等国内/直连站点时不挂代理。Gradle 代理已配置在 `F:\CodeEnv\Gradle\gradle.properties`，不要写进仓库。
 - 所有系统路径传给 Windows 程序时用 `F:/...` 或相对路径，避免产生 `F:\f\...`。
 
@@ -30,9 +30,9 @@ git -C F:\CodeEnv\flutter checkout <pubspec 要求的版本号>
 `patch.ps1` 通过 `GITHUB_WORKSPACE`、`FLUTTER_ROOT` 定位项目和 SDK，运行前设置：
 
 ```powershell
-$env:Path='F:\CodeEnv\flutter\bin;F:\AI\project\Temp\workspace\tmp;'+$env:Path
+$env:Path='F:\CodeEnv\flutter\bin;F:\Code\pili\workspace\tmp;'+$env:Path
 $env:PUB_HOSTED_URL='https://pub.dev'
-$env:GITHUB_WORKSPACE='F:/AI/project/Temp/piliplusE'
+$env:GITHUB_WORKSPACE='F:/Code/pili/piliplusE'
 $env:FLUTTER_ROOT='F:/CodeEnv/flutter'
 $env:HTTP_PROXY='http://127.0.0.1:10808'; $env:HTTPS_PROXY='http://127.0.0.1:10808'
 ```
@@ -55,13 +55,13 @@ if (-not $mui) { throw 'material_ui not found' }
 Remove-Item -LiteralPath $mui.FullName -Recurse -Force
 flutter pub get
 $mui = Get-ChildItem $cache -Directory | Where-Object { $_.Name -like 'material_ui-*' } | Select-Object -Last 1
-Get-ChildItem 'F:\AI\project\Temp\piliplusE\lib\scripts\material' -Filter *.patch | ForEach-Object {
+Get-ChildItem 'F:\Code\pili\piliplusE\lib\scripts\material' -Filter *.patch | ForEach-Object {
   (Get-Content $_.FullName -Raw) -replace "`r`n", "`n" | Set-Content -NoNewline $_.FullName
 }
 Push-Location $mui.FullName
 $patches = @('modal_barrier_material.patch','navigation_drawer.patch','popup_menu.patch','fab.patch','text_field.patch','scaffold.patch','tabs.patch','hero_controller.patch','bottom_sheet_android.patch')
 foreach ($p in $patches) {
-  git apply "F:/AI/project/Temp/piliplusE/lib/scripts/material/$p"
+  git apply "F:/Code/pili/piliplusE/lib/scripts/material/$p"
   if ($LASTEXITCODE -ne 0) { throw "failed: $p" }
 }
 Pop-Location
@@ -74,7 +74,7 @@ Pop-Location
 `build.ps1` 会生成 `pili_release.json` 并临时修改 `pubspec.yaml` 的版本号；两个平台都构建完后再还原：
 
 ```powershell
-$env:GITHUB_ENV='F:/AI/project/Temp/workspace/tmp/github_env.txt'
+$env:GITHUB_ENV='F:/Code/pili/workspace/tmp/github_env.txt'
 pwsh -NoProfile -ExecutionPolicy Bypass -File lib/scripts/build.ps1
 ```
 

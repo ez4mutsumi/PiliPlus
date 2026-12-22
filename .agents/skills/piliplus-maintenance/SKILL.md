@@ -12,22 +12,22 @@ description: 同步 PiliPlus 上游主线到 feat/trial-quality 分支、保留�
 1. `feat/trial-quality` 已 rebase 到最新 `origin/main`，工作区干净。
 2. 画质解锁提交仍在；`git diff origin/main..HEAD --stat` 包含 `workspace/patched/README.md` 变更点清单中的全部文件。
 3. `flutter test test/grpc/playurl_test.dart` 全部通过；关键文件 `dart analyze` 无问题。
-4. `F:\AI\project\Temp\workspace\artifacts\windows\piliplus.exe` 与三个 APK 的修改时间晚于本次构建开始时间。
+4. `F:\Code\pili\workspace\artifacts\windows\piliplus.exe` 与三个 APK 的修改时间晚于本次构建开始时间。
 5. `pubspec.yaml`、`android/gradle.properties` 的临时改动已还原，`pili_release.json` 与临时文件未提交。
-6. `F:\AI\project\Temp\workspace\patched\trial-quality.mbox` 已按当前分支重新导出。
+6. `F:\Code\pili\workspace\patched\trial-quality.mbox` 已按当前分支重新导出。
 
 ## 不可违反的约束
 
 - 只使用 `git rebase origin/main` 同步；冲突时同时保留主线改动和功能改动。不要跳过功能提交，不要用 `reset --hard origin/main` 覆盖分支。
 - 空降助手（跳过广告）已由主线修复并随 rebase 带入；本分支只维护画质解锁，除非用户明确要求，不移植额外分支或 PR。
 - 不提交构建产物、`pili_release.json`、临时脚本、日志。
-- 临时文件只放 `F:\AI\project\Temp\workspace\tmp\`；产物放 `workspace\artifacts\`；补丁放 `workspace\patched\`。
+- 临时文件只放 `F:\Code\pili\workspace\tmp\`；产物放 `workspace\artifacts\`；补丁放 `workspace\patched\`。
 - 构建前必须阅读 [references/build.md](references/build.md)；环境总说明见仓库根 `AGENTS.md`。
 
 ## 步骤 1：预检与备份
 
 ```powershell
-cd F:\AI\project\Temp\piliplusE
+cd F:\Code\pili\piliplusE
 git status --short --branch          # 必须干净；有未提交改动先停下确认
 $env:HTTP_PROXY='http://127.0.0.1:10808'; $env:HTTPS_PROXY='http://127.0.0.1:10808'
 git fetch origin --prune
@@ -80,7 +80,7 @@ git diff origin/main..HEAD --stat     # 对照 workspace/patched/README.md 的�
 
 ```powershell
 Remove-Item Env:HTTP_PROXY,Env:HTTPS_PROXY -ErrorAction SilentlyContinue
-$env:Path='F:\CodeEnv\flutter\bin;F:\AI\project\Temp\workspace\tmp;'+$env:Path
+$env:Path='F:\CodeEnv\flutter\bin;F:\Code\pili\workspace\tmp;'+$env:Path
 $env:PUB_HOSTED_URL='https://pub.dev'
 flutter test test/grpc/playurl_test.dart
 dart analyze lib/grpc/playurl.dart lib/pages/video/controller.dart lib/plugin/pl_player/controller.dart lib/plugin/pl_player/view/view.dart lib/pages/video/widgets/header_control.dart lib/utils/accounts/account_manager/account_mgr.dart lib/utils/accounts/grpc_headers.dart
@@ -93,10 +93,10 @@ dart analyze lib/grpc/playurl.dart lib/pages/video/controller.dart lib/plugin/pl
 先按 [references/build.md](references/build.md) 生成 `pili_release.json`，再构建：
 
 ```powershell
-cd F:\AI\project\Temp\piliplusE
+cd F:\Code\pili\piliplusE
 Get-Process piliplus -ErrorAction SilentlyContinue   # 必须为空，否则先关闭旧进程
 flutter build windows --release --dart-define-from-file=pili_release.json --no-pub
-robocopy 'F:\AI\project\Temp\piliplusE\build\windows\x64\runner\Release' 'F:\AI\project\Temp\workspace\artifacts\windows' /MIR /NFL /NDL /NJH /NJS /NP
+robocopy 'F:\Code\pili\piliplusE\build\windows\x64\runner\Release' 'F:\Code\pili\workspace\artifacts\windows' /MIR /NFL /NDL /NJH /NJS /NP
 ```
 
 完成标准：构建输出 `✓ Built build\windows\x64\runner\Release\piliplus.exe`；robocopy 退出码 0–7；目标 `artifacts\windows\piliplus.exe` 与 `data` 目录为新时间。
@@ -106,11 +106,11 @@ robocopy 'F:\AI\project\Temp\piliplusE\build\windows\x64\runner\Release' 'F:\AI\
 先按 [references/build.md](references/build.md) 设置 `JAVA_HOME`/`ANDROID_HOME`、临时 `kotlin.incremental=false`，执行 `patch.ps1 android` 并处理 Windows 上的 `material_ui` 补丁问题，然后：
 
 ```powershell
-cd F:\AI\project\Temp\piliplusE
+cd F:\Code\pili\piliplusE
 $env:JAVA_HOME='F:\CodeEnv\AndroidStudio\jbr'
 $env:ANDROID_HOME='F:\CodeEnv\AndroidStudioSDK'
 flutter build apk --release --split-per-abi --dart-define-from-file=pili_release.json --no-pub
-Copy-Item build\app\outputs\flutter-apk\app-*-release.apk 'F:\AI\project\Temp\workspace\artifacts\' -Force
+Copy-Item build\app\outputs\flutter-apk\app-*-release.apk 'F:\Code\pili\workspace\artifacts\' -Force
 ```
 
 构建较慢（约十几分钟）；使用后台任务或较长超时，不要中途判定失败。完成标准：输出三个 `✓ Built ...app-<abi>-release.apk`，`workspace\artifacts` 下三个 APK 都是新时间。
@@ -118,18 +118,18 @@ Copy-Item build\app\outputs\flutter-apk\app-*-release.apk 'F:\AI\project\Temp\wo
 ## 步骤 6：清理、更新文档与导出补丁
 
 ```powershell
-cd F:\AI\project\Temp\piliplusE
+cd F:\Code\pili\piliplusE
 git checkout -- pubspec.yaml android/gradle.properties
-Remove-Item 'F:\AI\project\Temp\workspace\tmp\github_env.txt' -ErrorAction SilentlyContinue
+Remove-Item 'F:\Code\pili\workspace\tmp\github_env.txt' -ErrorAction SilentlyContinue
 git -C F:/CodeEnv/flutter reset --hard HEAD   # 让 SDK 回到干净版本
 git status --short --branch
 ```
 
-若本次同步改变了上游基线、Flutter 版本或提交数，更新 `AGENTS.md` 与 `F:\AI\project\Temp\workspace\patched\README.md` 中的对应信息并提交。最后导出补丁：
+若本次同步改变了上游基线、Flutter 版本或提交数，更新 `AGENTS.md` 与 `F:\Code\pili\workspace\patched\README.md` 中的对应信息并提交。最后导出补丁：
 
 ```powershell
 $out = git format-patch origin/main..HEAD --stdout
-[IO.File]::WriteAllText('F:\AI\project\Temp\workspace\patched\trial-quality.mbox', ($out -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
+[IO.File]::WriteAllText('F:\Code\pili\workspace\patched\trial-quality.mbox', ($out -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
 ```
 
 完成标准：仓库 `git status` 干净（构建产物与临时配置未进入 git），文档信息与实际一致，mbox 已更新。
