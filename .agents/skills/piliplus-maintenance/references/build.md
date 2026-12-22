@@ -105,8 +105,8 @@ foreach ($apk in 'F:\Code\pili\workspace\artifacts\app-arm64-v8a-release.apk','F
 
 - `.github/workflows/build.yml` 增加了 `on.push.tags: ['v*']`。推送 `v*` tag（例 `v2.2.1-<versionCode>`）时 android、win_x64、ios、mac、linux_x64 五个平台 job 都会运行；全部 success 后，唯一的 `release` job 用 `actions/download-artifact@v7`（`path: release-assets`、`merge-multiple: true`）下载本轮 GitHub Actions 构建产物，再交给 `softprops/action-gh-release@v3` 发同名 Release。**Release 资产只来自本轮 Actions artifacts，不读取本地 `workspace/artifacts`**。
 - 发布资产：Android 3 个 APK、Windows portable zip + setup.exe、Linux tar.gz/deb/rpm/AppImage、macOS dmg、iOS ipa。单个平台 workflow 的旧 Release step 已删除，只保留 `upload-artifact`；不要再加回，否则会与统一 release 重复/并发发布。
-- 触发方式：`git tag v2.2.1-<versionCode> <commit>` 后 `git push origin v2.2.1-<versionCode>`；或在 Actions 页面 / `gh workflow run build.yml ... -f tag=v2.2.1-<versionCode>` 手动填 tag（只发布本次 inputs 启用的平台）。`tag` 留空只上传 artifacts、不发 Release。`release` job 设了 `target_commitish: ${{ github.sha }}`，新 tag 会指向本次 HEAD。
-- `release` job 的门槛：`if` 要求 `!cancelled()`、`needs.*.result` 无 `failure` / `cancelled`，且 tag push 时无 `skipped`；五个 build job 任一失败或被取消则不会发残缺 Release。手动 workflow_dispatch 允许只启用部分平台（其它 skipped）。
+- 触发方式：`git tag v2.2.1-<versionCode> <commit>` 后 `git push origin v2.2.1-<versionCode>`；或 **在 Actions 页面手动 Run workflow / `gh workflow run build.yml`，默认 inputs 是全平台**。手动触发时 `tag` 留空会自动生成 `v<version>-<versionCode>`（读取 pubspec 版本 + `git rev-list --count HEAD`），填了就用自定义 tag；只验证不发布就勾 `skip_release` / 加 `-f skip_release=true`（此时只上传 artifacts）。`release` job 设了 `target_commitish: ${{ github.sha }}`，新 tag 会指向本次 HEAD。
+- `release` job 的门槛：`if` 要求 `!cancelled()`、`needs.*.result` 无 `failure` / `cancelled`，且 tag push 时无 `skipped`；手动 workflow_dispatch 只有 `skip_release` 不为 true 才运行（允许只启用部分平台，其它 skipped）。五个 build job 任一失败或被取消则不会发残缺 Release。
 - 注意 iOS/macOS 使用 `macos-26`；本 fork 曾遇到 runner 容量不足，两个 job 在 15 分钟内未获分配（`steps=0`）被 cancelled。遇到这种情况重跑该 run / 等容量恢复；发布前确认五个 build job 都 success。
 
 ## 常见错误

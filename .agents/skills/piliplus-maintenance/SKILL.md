@@ -141,14 +141,14 @@ Copy-Item build\app\outputs\flutter-apk\app-*-release.apk 'F:\Code\pili\workspac
 ```powershell
 $env:HTTP_PROXY='http://127.0.0.1:10808'; $env:HTTPS_PROXY='http://127.0.0.1:10808'
 git push origin feat/trial-quality    # 历史改写后：git push --force-with-lease origin feat/trial-quality
-gh workflow run build.yml -R ez4mutsumi/PiliPlus --ref feat/trial-quality -f build_android=true -f build_win_x64=true -f build_ios=false -f build_mac=false -f build_linux_x64=false
+gh workflow run build.yml -R ez4mutsumi/PiliPlus --ref feat/trial-quality -f build_android=true -f build_win_x64=true -f build_ios=false -f build_mac=false -f build_linux_x64=false -f skip_release=true
 gh run list -R ez4mutsumi/PiliPlus --workflow build.yml --limit 3
 gh run view <run-id> -R ez4mutsumi/PiliPlus --json headSha,conclusion,url,jobs   # 只看状态，不下载 artifacts
 ```
 
-本地维护手动触发时显式把 `build_ios`、`build_mac`、`build_linux_x64` 设为 false（默认全 true；fork 上 iOS/macOS 曾因 `macos-26` runner 容量 15 分钟未分配被 cancelled，会让整个 run 变 failure）。`tag` 留空只上传 artifacts。run 的 `headSha` 必须是本地 `git rev-parse HEAD`，`conclusion` 是 `success`；**只核对 run 的 `headSha` / `conclusion` / jobs，不下载 GitHub artifacts、不重复验签**。早期一次性验证（2026-12-22，HEAD `e8a7749b8`，5698，run 50980549291）已确认 GitHub 三 APK 与本地同证书同版本、Windows zip/setup 为 `2.2.1+5698`，之后无需重复。
+本地维护手动触发时显式把 `build_ios`、`build_mac`、`build_linux_x64` 设为 false（默认全 true；fork 上 iOS/macOS 曾因 `macos-26` runner 容量 15 分钟未分配被 cancelled，会让整个 run 变 failure）。**本地维护验证必须加 `-f skip_release=true`**，否则 workflow_dispatch 成功后会自动发 Release（tag 留空时自动生成 `v<version>-<versionCode>`）。run 的 `headSha` 必须是本地 `git rev-parse HEAD`，`conclusion` 是 `success`；**只核对 run 的 `headSha` / `conclusion` / jobs，不下载 GitHub artifacts、不重复验签**。早期一次性验证（2026-12-22，HEAD `e8a7749b8`，5698，run 50980549291）已确认 GitHub 三 APK 与本地同证书同版本、Windows zip/setup 为 `2.2.1+5698`，之后无需重复。
 
-**发布 Release（可选）**：`git tag v2.2.1-<versionCode>` 后 `git push origin v2.2.1-<versionCode>`。`v*` tag 会同时跑 android、win_x64、ios、mac、linux_x64 五个平台；全部 success 后唯一的 `release` job 用 `actions/download-artifact@v7` 读取本轮 **GitHub Actions 的 artifacts** 并用 `softprops/action-gh-release@v3` 发布同名 GitHub Release。资产：Android 3 个 APK、Windows portable zip + setup.exe、Linux tar.gz/deb/rpm/AppImage、macOS dmg、iOS ipa。单平台 job 不再各自发 Release，不使用本地 `workspace/artifacts`。也可 `gh workflow run ... -f tag=v2.2.1-<versionCode>`（只发布 inputs 启用的平台）；`tag` 留空不发 Release。
+**发布 Release（可选）**：推 `v*` tag（`git tag v2.2.1-<versionCode>` 后 `git push origin v2.2.1-<versionCode>`）或在 Actions 页面手动 Run workflow（默认 inputs 全 true）都会同时跑 android、win_x64、ios、mac、linux_x64；全部 success 后唯一的 `release` job 用 `actions/download-artifact@v7` 读取本轮 **GitHub Actions artifacts** 并用 `softprops/action-gh-release@v3` 发布同名 Release（Android 3 APK、Windows portable zip+setup、Linux tar.gz/deb/rpm/AppImage、macOS dmg、iOS ipa）。手动触发时 `tag` 留空会自动生成 `v<version>-<versionCode>`（从 pubspec 版本 + commit count），填了就使用自定义 tag；只验证不发布则勾选 `skip_release` / 加 `-f skip_release=true`，此时只上传 artifacts。单平台 job 不再各自发 Release，不使用本地 `workspace/artifacts`。
 
 清理临时改动并导出补丁：
 
