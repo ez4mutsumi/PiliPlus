@@ -227,6 +227,10 @@ $patches_material = @($ModalBarrierPatchMaterial, $NavigationDrawerPatchMaterial
 
 $PubCacheDir = "~/.pub-cache"
 
+if ($env:PUB_CACHE) {
+    $PubCacheDir = $env:PUB_CACHE
+}
+
 switch ($platform.ToLower()) {
     "android" {
         $patches_material += $BottomSheetAndroidPatchMaterial
@@ -239,7 +243,9 @@ switch ($platform.ToLower()) {
     "macos" {
     }
     "windows" {
-        $PubCacheDir = "$env:LOCALAPPDATA/Pub/Cache"
+        if (-not $env:PUB_CACHE) {
+            $PubCacheDir = "$env:LOCALAPPDATA/Pub/Cache"
+        }
     }
     default {}
 }
