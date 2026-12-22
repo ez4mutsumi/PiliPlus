@@ -127,21 +127,18 @@ jobs:
             - name: 上传
               uses: actions/upload-artifact@v7
               with:
-                  archive: false
                   name: Android_arm64-v8a
                   path: PiliPlus_android_*_arm64-v8a.apk
 
             - name: 上传
               uses: actions/upload-artifact@v7
               with:
-                  archive: false
                   name: Android_armeabi-v7a
                   path: PiliPlus_android_*_armeabi-v7a.apk
 
             - name: 上传
               uses: actions/upload-artifact@v7
               with:
-                  archive: false
                   name: Android_x86_64
                   path: PiliPlus_android_*_x86_64.apk
 
@@ -176,10 +173,62 @@ jobs:
     release:
         name: Publish GitHub Release
         needs: [android, win_x64, ios, mac, linux_x64]
-        if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && !contains(needs.*.result, 'skipped')) || (github.event_name == 'workflow_dispatch' && github.event.inputs.skip_release != 'true')) }}
+        if: ${{ !cancelled() && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || (github.event_name == 'workflow_dispatch' && github.event.inputs.skip_release != 'true')) }}
         runs-on: ubuntu-latest
         permissions: write-all
         steps:
+            - name: Verify build jobs succeeded
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  GH_REPO: ${{ github.repository }}
+                  RUN_ID: ${{ github.run_id }}
+                  EVENT_NAME: ${{ github.event_name }}
+                  NEEDS_JSON: ${{ toJSON(needs) }}
+                  BUILD_ANDROID: ${{ github.event.inputs.build_android }}
+                  BUILD_WIN_X64: ${{ github.event.inputs.build_win_x64 }}
+                  BUILD_IOS: ${{ github.event.inputs.build_ios }}
+                  BUILD_MAC: ${{ github.event.inputs.build_mac }}
+                  BUILD_LINUX_X64: ${{ github.event.inputs.build_linux_x64 }}
+              run: |
+                  python3 - <<'PY'
+                  import json, os, subprocess, sys
+                  run_id = os.environ['RUN_ID']
+                  raw = subprocess.check_output(['gh', 'api', 'repos/' + os.environ['GH_REPO'] + '/actions/runs/' + run_id + '/jobs?per_page=100'])
+                  jobs = json.loads(raw)['jobs']
+                  print('Needs context:', os.environ.get('NEEDS_JSON'))
+                  for job in sorted(jobs, key=lambda j: j['name']):
+                      print('  ' + job['name'] + ': ' + str(job.get('status')) + ' / ' + str(job.get('conclusion')))
+                  mapping = {
+                      'Release Android': 'BUILD_ANDROID',
+                      'win_x64 / Release Windows x64': 'BUILD_WIN_X64',
+                      'ios / Release IOS': 'BUILD_IOS',
+                      'mac / Release Mac': 'BUILD_MAC',
+                      'linux_x64 / Release Linux x64': 'BUILD_LINUX_X64',
+                  }
+                  push = os.environ['EVENT_NAME'] == 'push'
+                  required = [name for name, key in mapping.items() if push or os.environ.get(key) == 'true']
+                  if not required:
+                      print('Refusing to publish: no build jobs were enabled.')
+                      sys.exit(1)
+                  bad = []
+                  for name in required:
+                      job = next((j for j in jobs if j['name'] == name), None)
+                      if not job or job.get('conclusion') != 'success':
+                          bad.append(name + ' -> ' + str(job.get('conclusion') if job else 'missing'))
+                  for job in jobs:
+                      if job['name'] == 'Publish GitHub Release':
+                          continue
+                      if job.get('conclusion') not in ('success', 'skipped'):
+                          bad.append(job['name'] + ' -> ' + str(job.get('conclusion')))
+                  if bad:
+                      print('Refusing to publish release. Required/observed non-success jobs:')
+                      for item in sorted(set(bad)):
+                          print(' - ' + item)
+                      sys.exit(1)
+                  print('All required build jobs succeeded: ' + ', '.join(required))
+                  PY
+
             - name: Checkout code for version
               uses: actions/checkout@v7
               with:
