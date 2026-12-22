@@ -15,10 +15,10 @@ description: 同步 PiliPlus 上游主线到 feat/trial-quality 分支、保留�
 2. 画质解锁提交仍在；`git diff upstream/main..HEAD --stat` 包含 `workspace/patched/README.md` 变更点清单中的全部文件。
 3. `flutter test test/grpc/playurl_test.dart` 全部通过；关键文件 `dart analyze` 无问题。
 4. `F:\Code\pili\workspace\artifacts\windows\piliplus.exe` 与三个 APK 的修改时间晚于本次构建开始时间。
-5. `pubspec.yaml`、`android/gradle.properties` 的临时改动已还原；`pili_release.json`、`android/key.properties`、`*.jks` 与临时文件未提交。
+5. `pubspec.yaml` 的临时改动已还原；`pili_release.json`、`android/key.properties`、`*.jks` 与临时文件未提交。
 6. `F:\Code\pili\workspace\patched\trial-quality.mbox` 已按当前分支重新导出；`AGENTS.md`、`workspace/patched/README.md` 的提交数与当前分支一致。
 7. 三个 APK 都是 release 证书（SHA-256 `71FB:D048:…:28EB`，DN `CN=PiliPlus`），applicationId 为 `com.example.piliplus`，versionCode = `git rev-list --count HEAD`，versionName = `2.2.1-<sha9>`；Windows `piliplus.exe` 的 FileVersion 与 ProductVersion = `2.2.1+<count>`。
-8. 已核对 GitHub Actions：`headSha` 与本次本地 HEAD 相同的 Android + win_x64 运行成功（或已有成功产物来自同一 HEAD）；其 APK 证书/versionCode 与本地一致，Windows 产物版本与本地一致。
+8. GitHub Actions 已核对：`gh run view <run-id> -R ez4mutsumi/PiliPlus --json headSha,conclusion,jobs,url` 显示 `headSha == git rev-parse HEAD`、`conclusion == success`（Android 和 win_x64 job success，其余 skipped）。**不下载 GitHub artifacts、不重复验签**——早期一次性核对已证明 GitHub 产物与本地同证书/同版本，之后只复核 run 状态。
 
 ## 不可违反的约束
 
@@ -28,6 +28,7 @@ description: 同步 PiliPlus 上游主线到 feat/trial-quality 分支、保留�
 - Android 必须用 release keystore 签名：`android/key.properties` + `android/app/piliplus.jks`。没有 `android/key.properties` 时 `android/app/build.gradle.kts` 会静默退回 debug 签名（SHA-256 `cf6137…`），这种 APK 不能归档。永远不要改 applicationId `com.example.piliplus`、签名证书、Windows AppId 或 `piliplus.exe` 文件名，否则覆盖安装/升级链会断。
 - 临时文件只放 `F:\Code\pili\workspace\tmp\`；产物放 `workspace\artifacts\`；补丁放 `workspace\patched\`。
 - `PUB_CACHE` 固定为 `F:\Cache`（与项目同在 F: 盘）。跨盘符会让 Kotlin 增量编译抛 `this and base files have different roots` / `Could not close incremental caches`；缓存迁到 F: 后不要再临时加 `kotlin.incremental=false`。`patch.ps1` 优先读取 `$env:PUB_CACHE`，不要再让它回落到 C: 的默认缓存。
+- GitHub Actions 结果只用 `gh run view` 看 `headSha`/`conclusion`/`jobs`；**不要 `gh run download`，也不要 `gh api .../artifacts` 下载 GitHub 产物到本地重复验签**（早期一次性验证已通过，重复下载只会浪费网络 I/O）。只有签名配置/secrets/workflow 改动时才按需重新核对一次。
 - 构建前必须阅读 [references/build.md](references/build.md)；环境总说明见仓库根 `AGENTS.md`。
 
 ## 步骤 1：预检与备份
@@ -142,16 +143,18 @@ $env:HTTP_PROXY='http://127.0.0.1:10808'; $env:HTTPS_PROXY='http://127.0.0.1:108
 git push origin feat/trial-quality    # 历史改写后：git push --force-with-lease origin feat/trial-quality
 gh workflow run build.yml -R ez4mutsumi/PiliPlus --ref feat/trial-quality -f build_android=true -f build_win_x64=true -f build_ios=false -f build_mac=false -f build_linux_x64=false
 gh run list -R ez4mutsumi/PiliPlus --workflow build.yml --limit 3
-gh run view <run-id> -R ez4mutsumi/PiliPlus --json headSha,conclusion,url,jobs
+gh run view <run-id> -R ez4mutsumi/PiliPlus --json headSha,conclusion,url,jobs   # 只看状态，不下载 artifacts
 ```
 
-必须显式把 `build_ios`、`build_mac`、`build_linux_x64` 设为 false：默认全 true 会顺带跑其他平台，fork 上 iOS/macOS 被 cancel 会让整个 run 变 failure。`tag` 留空只上传 artifacts。run 的 `headSha` 必须是本地 `git rev-parse HEAD`，`conclusion` 是 `success`；然后用 [references/build.md](references/build.md) 的签名/版本校验方法确认 GitHub 的 APK 证书与 versionCode 和本地一致。
+必须显式把 `build_ios`、`build_mac`、`build_linux_x64` 设为 false：默认全 true 会顺带跑其他平台，fork 上 iOS/macOS 被 cancel 会让整个 run 变 failure。`tag` 留空只上传 artifacts。run 的 `headSha` 必须是本地 `git rev-parse HEAD`，`conclusion` 是 `success`；**只核对 run 的 `headSha` / `conclusion` / jobs，不下载 GitHub artifacts、不重复验签**。早期一次性验证（2026-12-22，HEAD `e8a7749b8`，5698，run 50980549291）已确认 GitHub 三 APK 与本地同证书同版本、Windows zip/setup 为 `2.2.1+5698`，之后无需重复。
+
+**发布 Release（可选）**：`git tag v2.2.1-<versionCode>` 后 `git push origin v2.2.1-<versionCode>`；`v*` tag 会只跑 Android + win_x64 并把 3 个 APK、Windows portable zip、setup.exe 上传为同名 GitHub Release（见 workflow 的 `on.push.tags`）。也可在 `gh workflow run ...` 时加 `-f tag=v2.2.1-<versionCode>`（tag 尚未存在也可以，workflow 的 `target_commitish` 固定为 `github.sha`）。不填 tag 则不发 Release。
 
 清理临时改动并导出补丁：
 
 ```powershell
 cd F:\Code\pili\piliplusE
-git checkout -- pubspec.yaml android/gradle.properties
+git checkout -- pubspec.yaml
 Remove-Item 'F:\Code\pili\workspace\tmp\github_env.txt' -ErrorAction SilentlyContinue
 git -C F:/CodeEnv/flutter reset --hard HEAD   # 让 SDK 回到干净版本
 git status --short --branch
@@ -171,4 +174,4 @@ $out = git format-patch upstream/main..HEAD --stdout
 - 本地与 GitHub 的 versionCode 不同：两边不是同一 HEAD（文档提交也会让提交数 +1），从同一 HEAD 重新构建并重新触发 Actions。
 - GitHub Android 失败：优先看 `Write key` 步骤的 secrets 是否仍配全，以及 `flutter build apk` 的 Gradle 日志。
 - 报 `Could not close incremental caches` / `this and base files have different roots`：检查 `$env:PUB_CACHE` 是否确实为 `F:\Cache`，不能留在 C: 盘。
-- 详细环境路径、代理规则、PUB_CACHE/material_ui 补丁、签名校验与 GitHub 产物下载见 [references/build.md](references/build.md)。
+- 详细环境路径、代理规则、PUB_CACHE/material_ui 补丁、本地签名校验与 GitHub run 状态核对见 [references/build.md](references/build.md)。

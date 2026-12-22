@@ -93,22 +93,20 @@ foreach ($apk in 'F:\Code\pili\workspace\artifacts\app-arm64-v8a-release.apk','F
 
 `--print-certs` 应显示 `certificate DN: C=CN, O=PiliPlus, OU=PiliPlus, CN=PiliPlus`、`certificate SHA-256 digest: 71fbd048aaa9c97d81b92c061012f4f63fa9138b9f99d37b60d9a66fbb5228eb`；`package:` 应为 `name='com.example.piliplus' versionCode='<git rev-list --count HEAD>' versionName='2.2.1-<sha9>'`。如果显示 `C=US, O=Android, CN=Android Debug` / `cf6137518c...`，说明 `android/key.properties` 缺失或 storeFile 不对，build.gradle.kts 静默用了 debug 签名——不能归档。
 - 2026-12-22 之前本地旧 APK（如 versionCode 5694）是 Android Debug 证书（`cf6137…`），不能直接覆盖成 release 签名版，必须先卸载一次（会清应用数据）。
-- 核对 GitHub 产物：先 `gh run view <run-id> -R ez4mutsumi/PiliPlus --json headSha,conclusion,jobs,url` 确认 `headSha == git rev-parse HEAD` 且 `conclusion == success`；再用 `gh api repos/ez4mutsumi/PiliPlus/actions/runs/<run-id>/artifacts | ConvertFrom-Json` 找到 `PiliPlus_android_..._arm64-v8a.apk` 的 `id`。upload-artifact 是 `archive:false`，其下载端点返回 APK 原始字节：
-
-```powershell
-$out = 'F:\Code\pili\workspace\tmp\gh-arm64.apk'
-cmd /c "gh api repos/ez4mutsumi/PiliPlus/actions/artifacts/<artifact-id>/zip > \"$out\""
-& "$bt\apksigner.bat" verify --print-certs $out | Select-String 'certificate SHA-256 digest'
-& "$bt\aapt2.exe" dump badging $out | Select-String '^package:'
-```
-
-注意 `gh run download -n ...` 会自动解压 APK/zip，拿不到原 APK 的签名；要校验签名请用上面的 API 下载原始字节。
+- 日常只核对 GitHub Actions run 状态：`gh run view <run-id> -R ez4mutsumi/PiliPlus --json headSha,conclusion,jobs,url`，要求 `headSha == git rev-parse HEAD`、`conclusion == success`，Android 和 win_x64 job success，其他平台 skipped。**不要再下载 GitHub artifacts 来重复验签**：`gh run download`、`gh api .../artifacts` 都会产生不必要的网络 I/O，而且 APK 会被自动解压，拿不到原签名。2026-12-22 已做过一次完整核对：HEAD `e8a7749b8`（versionCode 5698，run 50980549291）的 GitHub 三个 APK 证书 SHA-256 与本地同为 `71fbd0…`、versionCode 同为 5698；Windows portable zip 84 个文件、setup.exe/portable 为 `2.2.1+5698`。只有改动签名配置、secrets 或 workflow 时才需要重新核对产物。
 
 ### Windows
 
 - 本地 `build/windows/x64/runner/Release/`（归档到 `workspace/artifacts/windows/`）与 GitHub 的 portable zip / setup.exe 同源：`windows/packaging/exe/make_config.yaml` 的 AppId 为 `5ef970f9-2b9e-4155-b7d6-a9d4dbd6b226`，`display_name: PiliPlus`，exe 为 `piliplus.exe`。不要改 AppId、安装目录名或 exe 名，否则 Inno Setup 的升级链会断。
 - 版本一致性：`(Get-Item 'F:\Code\pili\workspace\artifacts\windows\piliplus.exe').VersionInfo | Select-Object FileVersion,ProductVersion` 应为 `2.2.1+<git rev-list --count HEAD>`；GitHub `setup.exe` 的 ProductVersion 也是同一字符串。
 - GitHub portable zip 解压后是 `PiliPlus-Win\` 目录（84 个文件，与本地 Release 目录文件清单一致）；本地 Release 目录可直接覆盖到安装目录（或反过来把 zip 解压覆盖便携版）。同版本同身份即可互相覆盖，不需卸载。曾出现只复制了 exe + WebView2Loader.dll 的半成品交付目录，归档前必须确认 `data\flutter_assets` 与全部 DLL 都在。
+
+### GitHub Release（tag 自动触发）
+
+- `.github/workflows/build.yml` 增加了 `on.push.tags: ['v*']`。推送 `v*` tag（例 `v2.2.1-5698`）时只跑 Android + win_x64；成功后 `softprops/action-gh-release@v3` 把三个 APK、`PiliPlus_windows_<version>_x64_portable.zip`、`PiliPlus_windows_<version>_x64_setup.exe` 上传到同名 GitHub Release。
+  命令：`git tag v2.2.1-5698 <要发布的 commit>`，然后 `git push origin v2.2.1-5698`。
+- 也可手动 `gh workflow run build.yml ... -f tag=v2.2.1-5698`（其他平台 input 仍要 false）；tag 留空只上传 Actions artifacts，不发 Release。两个平台的 Release step 都设了 `target_commitish: ${{ github.sha }}`，手动填一个尚未存在的 tag 时它会指向本次 HEAD，而不是仓库默认分支。
+- `win_x64.yml` 的 Release 条件改用 `inputs.tag`（由 `workflow_call` 传入）；tag push 时主 workflow 传 `github.ref_name`。
 
 ## 常见错误
 
