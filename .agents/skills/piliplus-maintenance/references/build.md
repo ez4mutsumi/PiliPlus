@@ -8,6 +8,7 @@
 - Flutter SDK：`F:\CodeEnv\flutter`（当前 3.50.3 / Dart 3.14.3，具体版本以 `pubspec.yaml` 的 `flutter:` 为准）。
 - 工作区：`F:\Code\pili\workspace`（`tmp/` 临时、`artifacts/` 产物、`patched/` 补丁）。
 - PATH 需要包含：`F:\CodeEnv\flutter\bin` 与 `F:\Code\pili\workspace\tmp`（提供 `nuget.exe`）。
+- 远端：`upstream` = `bggRGjQaUbCoE/PiliPlus`（上游基线，rebase 基准）；`origin` = `ez4mutsumi/PiliPlus`（个人 fork，推送目标与 GitHub Actions 仓库）。
 - 代理：访问 GitHub / gh / pub 使用 `HTTP_PROXY`、`HTTPS_PROXY` = `http://127.0.0.1:10808`；访问 B 站、`https://bsb.prts.cc` 等国内/直连站点时不挂代理。Gradle 代理已配置在 `F:\CodeEnv\Gradle\gradle.properties`，不要写进仓库。
 - 所有系统路径传给 Windows 程序时用 `F:/...` 或相对路径，避免产生 `F:\f\...`。
 
@@ -72,6 +73,7 @@ Pop-Location
 ## 构建元数据与 Android 临时配置
 
 `build.ps1` 会生成 `pili_release.json` 并临时修改 `pubspec.yaml` 的版本号；两个平台都构建完后再还原：
+记得设置 `$env:GITHUB_ENV` 指向已存在的文件（`build.ps1` 会向它追加 version 行）：
 
 ```powershell
 $env:GITHUB_ENV='F:/Code/pili/workspace/tmp/github_env.txt'
@@ -84,6 +86,44 @@ Android 构建前临时追加，构建后 `git checkout -- android/gradle.proper
 Add-Content -Path android/gradle.properties -Value 'kotlin.incremental=false' -Encoding ascii
 ```
 
+## 签名与跨来源升级校验
+
+本地与 GitHub Actions 必须产出同一个 App 身份，才能互相覆盖安装/升级：Android 同 applicationId、同签名证书、同 versionCode；Windows 同 AppId、同 exe 名、同版本号。`build.ps1` 的 versionCode = `git rev-list --count HEAD`，所以两边必须来自**同一 HEAD**（文档提交也会让计数 +1）。
+
+### Android
+
+- 本地签名材料（被 gitignore，不要提交/删除）：`android/key.properties` 指定 `storeFile=piliplus.jks`、`keyAlias=piliplus`、`storePassword`、`keyPassword`；文件位于 `android/app/piliplus.jks`。口令只保存在本地文件与 GitHub secrets，不要打印。
+- GitHub Actions 的 `Write key` 步骤把 secrets `SIGN_KEYSTORE_BASE64` 解码到 `android/app/key.jks` 并生成 `android/key.properties`（`storeFile=key.jks`）；`workspace/tmp/pili_sign_base64.txt` 解码后与本地 `android/app/piliplus.jks` 的 SHA-256 相同。keystore 实际是 PKCS12，扩展名 `.jks` 不影响使用。
+- 期望证书：`CN=PiliPlus, OU=PiliPlus, O=PiliPlus, C=CN`；SHA-256 `71FB:D048:AAA9:C97D:81B9:2C06:1012:F4F6:3FA9:138B:9F99:D37B:60D9:A66F:BB52:28EB`。
+- 校验命令：
+
+```powershell
+$bt='F:\CodeEnv\AndroidStudioSDK\build-tools\37.0.0'
+foreach ($apk in 'F:\Code\pili\workspace\artifacts\app-arm64-v8a-release.apk','F:\Code\pili\workspace\artifacts\app-armeabi-v7a-release.apk','F:\Code\pili\workspace\artifacts\app-x86_64-release.apk') {
+  & "$bt\apksigner.bat" verify --print-certs $apk | Select-String 'certificate DN|certificate SHA-256 digest'
+  & "$bt\aapt2.exe" dump badging $apk | Select-String '^package:'
+}
+```
+
+`--print-certs` 应显示 `certificate DN: C=CN, O=PiliPlus, OU=PiliPlus, CN=PiliPlus`、`certificate SHA-256 digest: 71fbd048aaa9c97d81b92c061012f4f63fa9138b9f99d37b60d9a66fbb5228eb`；`package:` 应为 `name='com.example.piliplus' versionCode='<git rev-list --count HEAD>' versionName='2.2.1-<sha9>'`。如果显示 `C=US, O=Android, CN=Android Debug` / `cf6137518c...`，说明 `android/key.properties` 缺失或 storeFile 不对，build.gradle.kts 静默用了 debug 签名——不能归档。
+- 2026-12-22 之前本地旧 APK（如 versionCode 5694）是 Android Debug 证书（`cf6137…`），不能直接覆盖成 release 签名版，必须先卸载一次（会清应用数据）。
+- 核对 GitHub 产物：先 `gh run view <run-id> -R ez4mutsumi/PiliPlus --json headSha,conclusion,jobs,url` 确认 `headSha == git rev-parse HEAD` 且 `conclusion == success`；再用 `gh api repos/ez4mutsumi/PiliPlus/actions/runs/<run-id>/artifacts | ConvertFrom-Json` 找到 `PiliPlus_android_..._arm64-v8a.apk` 的 `id`。upload-artifact 是 `archive:false`，其下载端点返回 APK 原始字节：
+
+```powershell
+$out = 'F:\Code\pili\workspace\tmp\gh-arm64.apk'
+cmd /c "gh api repos/ez4mutsumi/PiliPlus/actions/artifacts/<artifact-id>/zip > \"$out\""
+& "$bt\apksigner.bat" verify --print-certs $out | Select-String 'certificate SHA-256 digest'
+& "$bt\aapt2.exe" dump badging $out | Select-String '^package:'
+```
+
+注意 `gh run download -n ...` 会自动解压 APK/zip，拿不到原 APK 的签名；要校验签名请用上面的 API 下载原始字节。
+
+### Windows
+
+- 本地 `build/windows/x64/runner/Release/`（归档到 `workspace/artifacts/windows/`）与 GitHub 的 portable zip / setup.exe 同源：`windows/packaging/exe/make_config.yaml` 的 AppId 为 `5ef970f9-2b9e-4155-b7d6-a9d4dbd6b226`，`display_name: PiliPlus`，exe 为 `piliplus.exe`。不要改 AppId、安装目录名或 exe 名，否则 Inno Setup 的升级链会断。
+- 版本一致性：`(Get-Item 'F:\Code\pili\workspace\artifacts\windows\piliplus.exe').VersionInfo | Select-Object FileVersion,ProductVersion` 应为 `2.2.1+<git rev-list --count HEAD>`；GitHub `setup.exe` 的 ProductVersion 也是同一字符串。
+- GitHub portable zip 解压后是 `PiliPlus-Win\` 目录（84 个文件，与本地 Release 目录文件清单一致）；本地 Release 目录可直接覆盖到安装目录（或反过来把 zip 解压覆盖便携版）。同版本同身份即可互相覆盖，不需卸载。曾出现只复制了 exe + WebView2Loader.dll 的半成品交付目录，归档前必须确认 `data\flutter_assets` 与全部 DLL 都在。
+
 ## 常见错误
 
 - `Invalid WebSocket upgrade request`：跑 `flutter test` 时仍在代理环境变量下，清掉 `HTTP_PROXY` / `HTTPS_PROXY`。
@@ -92,3 +132,6 @@ Add-Content -Path android/gradle.properties -Value 'kotlin.incremental=false' -E
 - Android 构建很慢（约十几分钟）：使用后台任务或长超时，等待完成。
 - 如果 pub cache 里的 git 依赖大量缺失：在对应缓存仓库执行 `git checkout -- .`；本机已配置 `core.longpaths true`。
 - 需要确认空降助手时：主线 `e80cf062c` 已切默认服务器 `https://bsb.prts.cc`，`0a095bd27`（PR #3712）已修复 HTTP/2 下 `http/1.1` 协商；rebase 会自动带入，无需另行移植。
+- APK 的 `certificate DN` 是 `Android Debug` / SHA-256 `cf6137…`：`android/key.properties` 不存在或 `storeFile` 名字不对，重新按签名章节处理后再构建。
+- GitHub run 失败但 Android/Windows artifact 都有：workflow_dispatch 的 inputs 默认全 true，iOS/macOS 在 fork 上会 cancelled 导致 run failure；重新触发时把 `build_ios=false`、`build_mac=false`、`build_linux_x64=false`，只留 `build_android=true`、`build_win_x64=true`。
+- 本地与 GitHub 的 versionCode 不一致：两边不在同一 HEAD（任何文档提交都会 +1）；先提交推送，再对同一 HEAD 分别构建/触发。

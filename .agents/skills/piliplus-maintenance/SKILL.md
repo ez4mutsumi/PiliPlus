@@ -1,26 +1,31 @@
 ---
 name: piliplus-maintenance
-description: 同步 PiliPlus 上游主线到 feat/trial-quality 分支、保留并验证“无限试用会员画质（画质解锁）”功能、更新补丁，并构建可用的 Windows Release 与 Android 分 ABI APK。用于“拉取主线/更新上游/PiliPlus 更新维护/编译 windows 和 android/确认画质解锁还在”等请求。
+description: 同步 PiliPlus 上游主线到 feat/trial-quality 分支、保留并验证“无限试用会员画质（画质解锁）”功能、更新补丁，并构建可互相覆盖安装/升级的 Windows Release 与 Android 分 ABI APK（release 签名；本地与 GitHub Actions 产物一致）。用于“拉取主线/更新上游/PiliPlus 更新维护/编译 windows 和 android/确认画质解锁还在/校验签名与升级”等请求。
 ---
 
 # PiliPlus 画质解锁分支维护
 
-把一次维护固定为：同步 main → 确认功能仍在 → 验证 → 构建 → 归档产物 → 更新补丁。
+把一次维护固定为：同步 upstream/main → 确认功能仍在 → 验证 → 提交并推送 → 构建 Windows 与 Android → 校验签名/版本（本地与 GitHub 一致）→ 归档产物 → 更新补丁。
+
+> **版本号 = 提交数**：`lib/scripts/build.ps1` 把 `git rev-list --count HEAD` 写成 versionCode / Windows 版本号的 build 部分，Android versionName 还带提交 sha 前 9 位。任何新提交（包括文档、skill）都会让 versionCode +1。因此**先完成全部改动并提交、推送，再启动最终构建**；构建后不要再追加提交。若追加了提交，必须对新的 HEAD 重新构建两个平台，GitHub 产物也要重新触发，否则本地与 GitHub 的 versionCode 不一致。
 
 ## 完成标准（全部满足才算完成）
 
-1. `feat/trial-quality` 已 rebase 到最新 `origin/main`，工作区干净。
-2. 画质解锁提交仍在；`git diff origin/main..HEAD --stat` 包含 `workspace/patched/README.md` 变更点清单中的全部文件。
+1. `feat/trial-quality` 已 rebase 到最新 `upstream/main`；本轮的最终提交已推送到 `origin/feat/trial-quality`；工作区干净。
+2. 画质解锁提交仍在；`git diff upstream/main..HEAD --stat` 包含 `workspace/patched/README.md` 变更点清单中的全部文件。
 3. `flutter test test/grpc/playurl_test.dart` 全部通过；关键文件 `dart analyze` 无问题。
 4. `F:\Code\pili\workspace\artifacts\windows\piliplus.exe` 与三个 APK 的修改时间晚于本次构建开始时间。
-5. `pubspec.yaml`、`android/gradle.properties` 的临时改动已还原，`pili_release.json` 与临时文件未提交。
-6. `F:\Code\pili\workspace\patched\trial-quality.mbox` 已按当前分支重新导出。
+5. `pubspec.yaml`、`android/gradle.properties` 的临时改动已还原；`pili_release.json`、`android/key.properties`、`*.jks` 与临时文件未提交。
+6. `F:\Code\pili\workspace\patched\trial-quality.mbox` 已按当前分支重新导出；`AGENTS.md`、`workspace/patched/README.md` 的提交数与当前分支一致。
+7. 三个 APK 都是 release 证书（SHA-256 `71FB:D048:…:28EB`，DN `CN=PiliPlus`），applicationId 为 `com.example.piliplus`，versionCode = `git rev-list --count HEAD`，versionName = `2.2.1-<sha9>`；Windows `piliplus.exe` 的 FileVersion 与 ProductVersion = `2.2.1+<count>`。
+8. 已核对 GitHub Actions：`headSha` 与本次本地 HEAD 相同的 Android + win_x64 运行成功（或已有成功产物来自同一 HEAD）；其 APK 证书/versionCode 与本地一致，Windows 产物版本与本地一致。
 
 ## 不可违反的约束
 
-- 只使用 `git rebase origin/main` 同步；冲突时同时保留主线改动和功能改动。不要跳过功能提交，不要用 `reset --hard origin/main` 覆盖分支。
+- 远端：`upstream` = `bggRGjQaUbCoE/PiliPlus`（上游主线，rebase 基准），`origin` = `ez4mutsumi/PiliPlus`（个人 fork，推送目标，GitHub Actions 所在仓库）。只使用 `git rebase upstream/main` 同步；冲突时同时保留主线改动和功能改动。不要跳过功能提交，不要用 `reset --hard` 覆盖分支。rebase 改写历史后推送用 `git push --force-with-lease origin feat/trial-quality`。
 - 空降助手（跳过广告）已由主线修复并随 rebase 带入；本分支只维护画质解锁，除非用户明确要求，不移植额外分支或 PR。
-- 不提交构建产物、`pili_release.json`、临时脚本、日志。
+- 不提交构建产物、`pili_release.json`、临时脚本、日志。`android/key.properties` 与 `android/app/piliplus.jks` 是被 gitignore 的签名材料：**不要提交、不要删除、不要把口令写进文档、日志或回复**。口令只存在于本机 `android/key.properties` 与 GitHub secrets。
+- Android 必须用 release keystore 签名：`android/key.properties` + `android/app/piliplus.jks`。没有 `android/key.properties` 时 `android/app/build.gradle.kts` 会静默退回 debug 签名（SHA-256 `cf6137…`），这种 APK 不能归档。永远不要改 applicationId `com.example.piliplus`、签名证书、Windows AppId 或 `piliplus.exe` 文件名，否则覆盖安装/升级链会断。
 - 临时文件只放 `F:\Code\pili\workspace\tmp\`；产物放 `workspace\artifacts\`；补丁放 `workspace\patched\`。
 - 构建前必须阅读 [references/build.md](references/build.md)；环境总说明见仓库根 `AGENTS.md`。
 
@@ -30,26 +35,28 @@ description: 同步 PiliPlus 上游主线到 feat/trial-quality 分支、保留�
 cd F:\Code\pili\piliplusE
 git status --short --branch          # 必须干净；有未提交改动先停下确认
 $env:HTTP_PROXY='http://127.0.0.1:10808'; $env:HTTPS_PROXY='http://127.0.0.1:10808'
+git fetch upstream main
 git fetch origin --prune
-git log -1 --oneline origin/main
+git log -1 --oneline upstream/main
 git branch 'backup/feat-trial-quality-'+(Get-Date -Format 'yyyyMMdd-HHmmss') HEAD
 ```
 
-检查工具链版本是否匹配新主线：
+检查工具链版本与签名材料：
 
 ```powershell
 Select-String -Path pubspec.yaml -Pattern '^\s*flutter:'
 & 'F:\CodeEnv\flutter\bin\flutter.bat' --version
+Test-Path android/key.properties; Test-Path android/app/piliplus.jks
 ```
 
-`pubspec.yaml` 要求的 Flutter 版本必须与 `F:\CodeEnv\flutter` 一致；不一致时先按 [references/build.md](references/build.md) 的“升级 Flutter SDK”处理。
+缺签名材料时，从 `F:\Code\pili\workspace\tmp\pili_sign_base64.txt` Base64 解码恢复 `android/app/piliplus.jks`（该文件实际是 PKCS12），口令向用户索取后只写进 `android/key.properties`（`storeFile=piliplus.jks`、`keyAlias=piliplus`）。用 `keytool -list -v` 确认证书 SHA-256 为 `71FB:D048:…:28EB`。`pubspec.yaml` 要求的 Flutter 版本必须与 `F:\CodeEnv\flutter` 一致；不一致时先按 [references/build.md](references/build.md) 的“升级 Flutter SDK”处理。
 
-完成标准：fetch 成功，已记录旧/新 HEAD，备份分支存在，工具链版本匹配。
+完成标准：fetch 成功，已记录旧/新 HEAD，备份分支存在，工具链版本匹配，签名材料存在且指纹正确。
 
 ## 步骤 2：同步主线并处理冲突
 
 ```powershell
-git rebase origin/main
+git rebase upstream/main
 ```
 
 若冲突：
@@ -68,15 +75,15 @@ rebase 结束后确认：
 
 ```powershell
 git status --short --branch
-git log --oneline origin/main..HEAD   # 仍能看到画质解锁、音频配对修复、文档提交
-git diff origin/main..HEAD --stat     # 对照 workspace/patched/README.md 的变更点清单
+git log --oneline upstream/main..HEAD   # 仍能看到画质解锁、音频配对修复、文档提交
+git diff upstream/main..HEAD --stat     # 对照 workspace/patched/README.md 的变更点清单
 ```
 
 完成标准：无冲突残留，功能相关文件都在分支 diff 中。
 
 ## 步骤 3：应用补丁并验证画质解锁
 
-按 [references/build.md](references/build.md) 重置 SDK 并执行 `patch.ps1 windows` 后运行：
+先完成本轮所有代码/文档/skill 改动并提交（见步骤 6 的推送/导出），再按 [references/build.md](references/build.md) 重置 SDK 并执行 `patch.ps1 windows`，然后运行：
 
 ```powershell
 Remove-Item Env:HTTP_PROXY,Env:HTTPS_PROXY -ErrorAction SilentlyContinue
@@ -90,32 +97,55 @@ dart analyze lib/grpc/playurl.dart lib/pages/video/controller.dart lib/plugin/pl
 
 ## 步骤 4：构建 Windows 并归档
 
-先按 [references/build.md](references/build.md) 生成 `pili_release.json`，再构建：
+先生成版本元数据（`GITHUB_ENV` 必须指向已存在的文件），再构建并归档：
 
 ```powershell
 cd F:\Code\pili\piliplusE
+$env:GITHUB_ENV='F:/Code/pili/workspace/tmp/github_env.txt'
+pwsh -NoProfile -ExecutionPolicy Bypass -File lib/scripts/build.ps1
 Get-Process piliplus -ErrorAction SilentlyContinue   # 必须为空，否则先关闭旧进程
 flutter build windows --release --dart-define-from-file=pili_release.json --no-pub
 robocopy 'F:\Code\pili\piliplusE\build\windows\x64\runner\Release' 'F:\Code\pili\workspace\artifacts\windows' /MIR /NFL /NDL /NJH /NJS /NP
+(Get-Item 'F:\Code\pili\workspace\artifacts\windows\piliplus.exe').VersionInfo | Select-Object FileVersion,ProductVersion
 ```
 
-完成标准：构建输出 `✓ Built build\windows\x64\runner\Release\piliplus.exe`；robocopy 退出码 0–7；目标 `artifacts\windows\piliplus.exe` 与 `data` 目录为新时间。
+完成标准：构建输出 `✓ Built build\windows\x64\runner\Release\piliplus.exe`；robocopy 退出码 0–7；`artifacts\windows` 有完整的 84 个文件（含 `data\flutter_assets` 与全部 DLL，不能只剩 exe）；`piliplus.exe` 的 FileVersion/ProductVersion 为 `2.2.1+<git rev-list --count HEAD>`，与 `pili_release.json` 的 `pili.code` 一致。
 
 ## 步骤 5：构建 Android 并归档
 
-先按 [references/build.md](references/build.md) 设置 `JAVA_HOME`/`ANDROID_HOME`、临时 `kotlin.incremental=false`，执行 `patch.ps1 android` 并处理 Windows 上的 `material_ui` 补丁问题，然后：
+先按 [references/build.md](references/build.md) 设置 `JAVA_HOME`/`ANDROID_HOME`、临时 `kotlin.incremental=false`，执行 `patch.ps1 android` 并处理 Windows 上的 `material_ui` 补丁问题，然后用 `build.ps1 android` 生成带 sha 的 versionName，再构建：
 
 ```powershell
 cd F:\Code\pili\piliplusE
 $env:JAVA_HOME='F:\CodeEnv\AndroidStudio\jbr'
 $env:ANDROID_HOME='F:\CodeEnv\AndroidStudioSDK'
+pwsh -NoProfile -ExecutionPolicy Bypass -File lib/scripts/build.ps1 android
 flutter build apk --release --split-per-abi --dart-define-from-file=pili_release.json --no-pub
+$bt='F:\CodeEnv\AndroidStudioSDK\build-tools\37.0.0'
+foreach ($apk in Get-ChildItem build\app\outputs\flutter-apk\app-*-release.apk) {
+  & "$bt\apksigner.bat" verify --print-certs $apk.FullName | Select-String 'certificate SHA-256 digest'
+  & "$bt\aapt2.exe" dump badging $apk.FullName | Select-String '^package:'
+}
 Copy-Item build\app\outputs\flutter-apk\app-*-release.apk 'F:\Code\pili\workspace\artifacts\' -Force
 ```
 
-构建较慢（约十几分钟）；使用后台任务或较长超时，不要中途判定失败。完成标准：输出三个 `✓ Built ...app-<abi>-release.apk`，`workspace\artifacts` 下三个 APK 都是新时间。
+构建较慢（约十几分钟）；使用后台任务或较长超时，不要中途判定失败。完成标准：输出三个 `✓ Built ...app-<abi>-release.apk`；三个 APK 的证书 SHA-256 都是 `71fbd048aaa9c97d81b92c061012f4f63fa9138b9f99d37b60d9a66fbb5228eb`（显示 `Android Debug` / `cf61…` 就是用了 debug 签名，必须修好重新构建）；`package:` 行为 `name='com.example.piliplus'`、`versionCode='<commit count>'`、`versionName='2.2.1-<sha9>'`；`workspace\artifacts` 下三个 APK 都是新时间。
 
-## 步骤 6：清理、更新文档与导出补丁
+## 步骤 6：提交、推送、GitHub Actions 与导出补丁
+
+在最终构建**之前**已经把本轮改动提交到本地 `feat/trial-quality`。构建通过后推送（rebase 后历史被改写，使用 lease 保护）：
+
+```powershell
+$env:HTTP_PROXY='http://127.0.0.1:10808'; $env:HTTPS_PROXY='http://127.0.0.1:10808'
+git push origin feat/trial-quality    # 历史改写后：git push --force-with-lease origin feat/trial-quality
+gh workflow run build.yml -R ez4mutsumi/PiliPlus --ref feat/trial-quality -f build_android=true -f build_win_x64=true -f build_ios=false -f build_mac=false -f build_linux_x64=false
+gh run list -R ez4mutsumi/PiliPlus --workflow build.yml --limit 3
+gh run view <run-id> -R ez4mutsumi/PiliPlus --json headSha,conclusion,url,jobs
+```
+
+必须显式把 `build_ios`、`build_mac`、`build_linux_x64` 设为 false：默认全 true 会顺带跑其他平台，fork 上 iOS/macOS 被 cancel 会让整个 run 变 failure。`tag` 留空只上传 artifacts。run 的 `headSha` 必须是本地 `git rev-parse HEAD`，`conclusion` 是 `success`；然后用 [references/build.md](references/build.md) 的签名/版本校验方法确认 GitHub 的 APK 证书与 versionCode 和本地一致。
+
+清理临时改动并导出补丁：
 
 ```powershell
 cd F:\Code\pili\piliplusE
@@ -123,19 +153,19 @@ git checkout -- pubspec.yaml android/gradle.properties
 Remove-Item 'F:\Code\pili\workspace\tmp\github_env.txt' -ErrorAction SilentlyContinue
 git -C F:/CodeEnv/flutter reset --hard HEAD   # 让 SDK 回到干净版本
 git status --short --branch
-```
-
-若本次同步改变了上游基线、Flutter 版本或提交数，更新 `AGENTS.md` 与 `F:\Code\pili\workspace\patched\README.md` 中的对应信息并提交。最后导出补丁：
-
-```powershell
-$out = git format-patch origin/main..HEAD --stdout
+$out = git format-patch upstream/main..HEAD --stdout
 [IO.File]::WriteAllText('F:\Code\pili\workspace\patched\trial-quality.mbox', ($out -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
 ```
 
-完成标准：仓库 `git status` 干净（构建产物与临时配置未进入 git），文档信息与实际一致，mbox 已更新。
+若本次同步/维护改变了上游基线、Flutter 版本、提交数或签名说明，更新 `AGENTS.md` 与 `F:\Code\pili\workspace\patched\README.md` 的对应信息并纳入本轮提交（提交后再重新构建，见开头“版本号 = 提交数”）。
+
+完成标准：仓库 `git status` 干净（构建产物与临时配置未进入 git），远端 `origin/feat/trial-quality` 与本地 HEAD 相同，文档信息与实际一致，mbox 已更新且包含最新提交。
 
 ## 失败时优先检查
 
 - 测试/构建编译失败：Flutter SDK 是否在切换平台前重置，并执行了对应平台的 `patch.ps1`。
 - 构建了旧产物：检查构建输出时间与 `artifacts` 目标文件时间，不能只看命令退出码。
-- 详细环境路径、代理规则、Android material_ui 补丁、Flutter 升级步骤见 [references/build.md](references/build.md)。
+- APK 证书是 `Android Debug` / `cf6137…`：`android/key.properties` 或 `android/app/piliplus.jks` 缺失/名字不对，build.gradle.kts 静默退回了 debug 签名。
+- 本地与 GitHub 的 versionCode 不同：两边不是同一 HEAD（文档提交也会让提交数 +1），从同一 HEAD 重新构建并重新触发 Actions。
+- GitHub Android 失败：优先看 `Write key` 步骤的 secrets 是否仍配全，以及 `flutter build apk` 的 Gradle 日志。
+- 详细环境路径、代理规则、Android material_ui 补丁、签名校验与 GitHub 产物下载见 [references/build.md](references/build.md)。

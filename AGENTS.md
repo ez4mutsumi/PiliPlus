@@ -12,12 +12,13 @@
 上游关系：
 
 ```
-origin  https://github.com/bggRGjQaUbCoE/PiliPlus.git
-main    72422c23d  upgrade deps（当前上游主线）
-feat/trial-quality  基于 main 的功能/音频修复/文档提交（当前共 6 个提交，见 git log）
+origin    https://github.com/ez4mutsumi/PiliPlus.git     # 个人 fork；feat/trial-quality 推送目标与 GitHub Actions 仓库
+upstream  https://github.com/bggRGjQaUbCoE/PiliPlus.git  # 上游主线，rebase 基准
+main      72422c23d  upgrade deps（当前上游基线 upstream/main）
+feat/trial-quality  基于 upstream/main 的功能/音频修复/文档提交（当前共 8 个提交，见 git log）
 ```
 
-功能补丁序列另存于 `../workspace/patched/trial-quality.mbox`（6 个提交），上游更新后可 `git am` 重新套用。
+功能补丁序列另存于 `../workspace/patched/trial-quality.mbox`（8 个提交），上游更新后可 `git am` 重新套用。
 套用步骤与冲突对照表见 `../workspace/patched/README.md`。
 
 ## 功能原理（改代码前必须理解）
@@ -124,6 +125,21 @@ flutter build apk --release --split-per-abi --dart-define-from-file=pili_release
   `git checkout -- .` 恢复。
 - Gradle 需要代理时写在 `~/.gradle/gradle.properties` 的 `systemProp.*.proxyHost/Port`，不要写进仓库。
 
+### 签名与跨来源覆盖安装
+
+- Android 正式签名使用 `android/key.properties` + `android/app/piliplus.jks`（均被 gitignore；jks 实际是 PKCS12）。`android/app/build.gradle.kts` 只在 `android/key.properties` 存在时创建 release signingConfig，否则会**静默退回 debug 签名**。证书指纹固定为 `SHA-256 71FB:D048:AAA9:C97D:81B9:2C06:1012:F4F6:3FA9:138B:9F99:D37B:60D9:A66F:BB52:28EB`（`CN=PiliPlus`）。
+- GitHub Actions 的 Android job 在 `Write key` 步骤用仓库 secrets（`SIGN_KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`）把同一份 keystore 还原到 `android/app/key.jks` + `android/key.properties`（`storeFile=key.jks`）。`workspace/tmp/pili_sign_base64.txt` 解码后的内容与本地 `android/app/piliplus.jks` 的 SHA-256 相同。口令只留在 `android/key.properties` 与 GitHub secrets，**不要写进文档、日志或提交**。
+- 两边 APK 必须同证书、同 applicationId `com.example.piliplus`、同 versionCode（=`git rev-list --count HEAD`）才能互相覆盖安装/升级；本地与 GitHub 必须来自同一 HEAD（文档提交也会让提交数 +1，所以先提交再构建）。校验与下载命令见 skill 的 `references/build.md`。
+- 注意：2026-12-22 之前的本地旧 APK（如 versionCode 5694）是 Android Debug 证书（SHA-256 `cf6137…`），不能直接覆盖签名版，只能卸载旧版一次（会清应用数据）后再装签名版。此后本地产物必须是 `71FB…` 证书。
+- Windows 的本地 `Release/` 与 GitHub 的 `setup.exe` / portable zip 共用 `windows/packaging/exe/make_config.yaml`（AppId `5ef970f9-2b9e-4155-b7d6-a9d4dbd6b226`、显示名 `PiliPlus`、可执行文件 `piliplus.exe`）与 `build.ps1` 版本号。不要改 AppId/exe 名，否则升级链会断；两边 `piliplus.exe` 的 FileVersion/ProductVersion 应与 `pili_release.json` 的 `2.2.1+<commit count>` 一致。归档的 `artifacts/windows` 必须是完整的 84 个文件（曾出现只剩 exe + WebView2Loader.dll 的半成品）。
+
+### GitHub Actions 产物
+
+- fork `ez4mutsumi/PiliPlus` 的 `.github/workflows/build.yml` 是 `workflow_dispatch`。inputs 默认全 `true`，会顺带跑 iOS/macOS/Linux，fork 上 iOS/macOS 被 cancel 会让整个 run 变 failure。只要 Windows + Android 时显式关闭其他平台：
+  `gh workflow run build.yml -R ez4mutsumi/PiliPlus --ref feat/trial-quality -f build_android=true -f build_win_x64=true -f build_ios=false -f build_mac=false -f build_linux_x64=false`（`tag` 留空只上传 artifacts、不发 Release；访问 GitHub 需要 HTTPS 代理 `http://127.0.0.1:10808`）。
+- 产物名：`PiliPlus_android_<versionName>_<abi>.apk`（三个 ABI）、`PiliPlus_windows_<version>_x64_portable.zip`、`PiliPlus_windows_<version>_x64_setup.exe`；用 `gh run list` / `gh run view` / `gh api .../actions/runs/<id>/artifacts` 查看。
+- 已知一次运行（2026-12-22，HEAD `ee71231fb`，versionCode 5696）：Android/win_x64/linux success，iOS/macOS cancelled 导致 run 标 failure；其 Android 产物证书 SHA-256 `71FB…` 与本地 keystore 一致。`gh run download` 会自动解压 APK，校验签名要用 API 下载原始字节（见 build.md）。
+
 ## 工作区约束
 
 - **所有临时文件放 `F:\Code\pili\workspace\tmp\`**，不要堆在 `Temp` 根目录。
@@ -150,6 +166,6 @@ flutter build apk --release --split-per-abi --dart-define-from-file=pili_release
 
 ## 提交约定
 
-- 功能分支 `feat/trial-quality`；上游更新时 `git fetch origin && git rebase origin/main`。
-- 不要提交构建产物、`pili_release.json`、临时探针脚本、日志文件。
-- 改动导出为补丁序列：`git format-patch origin/main..HEAD --stdout > ../workspace/patched/trial-quality.mbox`。
+- 功能分支 `feat/trial-quality`；上游更新时 `git fetch upstream main && git rebase upstream/main`，推送用 `git push --force-with-lease origin feat/trial-quality`。
+- 不要提交构建产物、`pili_release.json`、`android/key.properties`、`*.jks`、临时探针脚本、日志文件。
+- 改动导出为补丁序列：`git format-patch upstream/main..HEAD --stdout > ../workspace/patched/trial-quality.mbox`。
