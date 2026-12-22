@@ -27,6 +27,7 @@ description: 同步 PiliPlus 上游主线到 feat/trial-quality 分支、保留�
 - 不提交构建产物、`pili_release.json`、临时脚本、日志。`android/key.properties` 与 `android/app/piliplus.jks` 是被 gitignore 的签名材料：**不要提交、不要删除、不要把口令写进文档、日志或回复**。口令只存在于本机 `android/key.properties` 与 GitHub secrets。
 - Android 必须用 release keystore 签名：`android/key.properties` + `android/app/piliplus.jks`。没有 `android/key.properties` 时 `android/app/build.gradle.kts` 会静默退回 debug 签名（SHA-256 `cf6137…`），这种 APK 不能归档。永远不要改 applicationId `com.example.piliplus`、签名证书、Windows AppId 或 `piliplus.exe` 文件名，否则覆盖安装/升级链会断。
 - 临时文件只放 `F:\Code\pili\workspace\tmp\`；产物放 `workspace\artifacts\`；补丁放 `workspace\patched\`。
+- `PUB_CACHE` 固定为 `F:\Cache`（与项目同在 F: 盘）。跨盘符会让 Kotlin 增量编译抛 `this and base files have different roots` / `Could not close incremental caches`；缓存迁到 F: 后不要再临时加 `kotlin.incremental=false`。`patch.ps1` 优先读取 `$env:PUB_CACHE`，不要再让它回落到 C: 的默认缓存。
 - 构建前必须阅读 [references/build.md](references/build.md)；环境总说明见仓库根 `AGENTS.md`。
 
 ## 步骤 1：预检与备份
@@ -89,6 +90,7 @@ git diff upstream/main..HEAD --stat     # 对照 workspace/patched/README.md 的
 Remove-Item Env:HTTP_PROXY,Env:HTTPS_PROXY -ErrorAction SilentlyContinue
 $env:Path='F:\CodeEnv\flutter\bin;F:\Code\pili\workspace\tmp;'+$env:Path
 $env:PUB_HOSTED_URL='https://pub.dev'
+$env:PUB_CACHE='F:\Cache'
 flutter test test/grpc/playurl_test.dart
 dart analyze lib/grpc/playurl.dart lib/pages/video/controller.dart lib/plugin/pl_player/controller.dart lib/plugin/pl_player/view/view.dart lib/pages/video/widgets/header_control.dart lib/utils/accounts/account_manager/account_mgr.dart lib/utils/accounts/grpc_headers.dart
 ```
@@ -113,7 +115,7 @@ robocopy 'F:\Code\pili\piliplusE\build\windows\x64\runner\Release' 'F:\Code\pili
 
 ## 步骤 5：构建 Android 并归档
 
-先按 [references/build.md](references/build.md) 设置 `JAVA_HOME`/`ANDROID_HOME`、临时 `kotlin.incremental=false`，执行 `patch.ps1 android` 并处理 Windows 上的 `material_ui` 补丁问题，然后用 `build.ps1 android` 生成带 sha 的 versionName，再构建：
+先按 [references/build.md](references/build.md) 设置 `JAVA_HOME`/`ANDROID_HOME` 和 `PUB_CACHE=F:\Cache`，执行 `patch.ps1 android`（脚本优先读取 `$env:PUB_CACHE`，自动完成 material_ui 补丁；缓存已在 F: 时不要再关闭 `kotlin.incremental`），然后用 `build.ps1 android` 生成带 sha 的 versionName，再构建：
 
 ```powershell
 cd F:\Code\pili\piliplusE
@@ -168,4 +170,5 @@ $out = git format-patch upstream/main..HEAD --stdout
 - APK 证书是 `Android Debug` / `cf6137…`：`android/key.properties` 或 `android/app/piliplus.jks` 缺失/名字不对，build.gradle.kts 静默退回了 debug 签名。
 - 本地与 GitHub 的 versionCode 不同：两边不是同一 HEAD（文档提交也会让提交数 +1），从同一 HEAD 重新构建并重新触发 Actions。
 - GitHub Android 失败：优先看 `Write key` 步骤的 secrets 是否仍配全，以及 `flutter build apk` 的 Gradle 日志。
-- 详细环境路径、代理规则、Android material_ui 补丁、签名校验与 GitHub 产物下载见 [references/build.md](references/build.md)。
+- 报 `Could not close incremental caches` / `this and base files have different roots`：检查 `$env:PUB_CACHE` 是否确实为 `F:\Cache`，不能留在 C: 盘。
+- 详细环境路径、代理规则、PUB_CACHE/material_ui 补丁、签名校验与 GitHub 产物下载见 [references/build.md](references/build.md)。

@@ -33,6 +33,7 @@ git -C F:\CodeEnv\flutter checkout <pubspec 要求的版本号>
 ```powershell
 $env:Path='F:\CodeEnv\flutter\bin;F:\Code\pili\workspace\tmp;'+$env:Path
 $env:PUB_HOSTED_URL='https://pub.dev'
+$env:PUB_CACHE='F:\Cache'
 $env:GITHUB_WORKSPACE='F:/Code/pili/piliplusE'
 $env:FLUTTER_ROOT='F:/CodeEnv/flutter'
 $env:HTTP_PROXY='http://127.0.0.1:10808'; $env:HTTPS_PROXY='http://127.0.0.1:10808'
@@ -45,32 +46,23 @@ $env:HTTP_PROXY='http://127.0.0.1:10808'; $env:HTTPS_PROXY='http://127.0.0.1:108
 
 补丁完成后测试/构建前清掉 `HTTP_PROXY`、`HTTPS_PROXY`（Flutter test 的 VM service 走本机 WebSocket）。
 
-## Android 的 material_ui 补丁（Windows 上必做）
+## PUB_CACHE 与 material_ui 补丁
 
-`patch.ps1 android` 在 Windows 上会查找 `~/.pub-cache`，但本机 pub 缓存在 `%LOCALAPPDATA%\Pub\Cache`。因此它会在应用完 Flutter SDK 补丁后报 `material_ui package not found in pub cache`；这是已知脚本问题，接着手动执行：
+`PUB_CACHE` 固定为 `F:\Cache`（User 环境变量；新进程如果没继承就显式 `$env:PUB_CACHE='F:\Cache'`）。`patch.ps1` 现在优先读取 `$env:PUB_CACHE`，Windows / Linux 都能自动找到 `F:\Cache\hosted\pub.dev\material_ui-*` 并完成 material_ui 补丁，不再需要手工删除 / `git apply`。
+
+验证缓存位置（`flutter pub get` 后）：
 
 ```powershell
-$cache = "$env:LOCALAPPDATA\Pub\Cache\hosted\pub.dev"
-$mui = Get-ChildItem $cache -Directory | Where-Object { $_.Name -like 'material_ui-*' } | Select-Object -Last 1
-if (-not $mui) { throw 'material_ui not found' }
-Remove-Item -LiteralPath $mui.FullName -Recurse -Force
+$env:PUB_CACHE = 'F:\Cache'
 flutter pub get
-$mui = Get-ChildItem $cache -Directory | Where-Object { $_.Name -like 'material_ui-*' } | Select-Object -Last 1
-Get-ChildItem 'F:\Code\pili\piliplusE\lib\scripts\material' -Filter *.patch | ForEach-Object {
-  (Get-Content $_.FullName -Raw) -replace "`r`n", "`n" | Set-Content -NoNewline $_.FullName
-}
-Push-Location $mui.FullName
-$patches = @('modal_barrier_material.patch','navigation_drawer.patch','popup_menu.patch','fab.patch','text_field.patch','scaffold.patch','tabs.patch','hero_controller.patch','bottom_sheet_android.patch')
-foreach ($p in $patches) {
-  git apply "F:/Code/pili/piliplusE/lib/scripts/material/$p"
-  if ($LASTEXITCODE -ne 0) { throw "failed: $p" }
-}
-Pop-Location
+(Get-Content .dart_tool\package_config.json -Raw | ConvertFrom-Json).packages |
+  Where-Object { $_.rootUri -like 'file:///*' } | Select-Object -First 3 name,rootUri
+# rootUri 应全部是 file:///F:/Cache/...，不能有 C:/Users/.../AppData/Local/Pub/Cache
 ```
 
-若上游已修复 `patch.ps1` 的 `~/.pub-cache` 路径问题，可跳过此手动步骤。
+**不要把 PUB_CACHE 放回 C 盘**。项目在 F: 而 Flutter 插件源码在 C: 的 pub cache 时，Kotlin 增量编译保存缓存会抛 `IllegalArgumentException: this and base files have different roots`，外层报 `Could not close incremental caches ... class-fq-name-to-source.tab ...`。缓存迁到 F:（与项目同盘）后该问题消失，**不要**再往 `android/gradle.properties` 写 `kotlin.incremental=false`。只有当 PUB_CACHE 再次跨盘时才需要临时关增量。
 
-## 构建元数据与 Android 临时配置
+## 构建元数据
 
 `build.ps1` 会生成 `pili_release.json` 并临时修改 `pubspec.yaml` 的版本号；两个平台都构建完后再还原：
 记得设置 `$env:GITHUB_ENV` 指向已存在的文件（`build.ps1` 会向它追加 version 行）：
@@ -78,12 +70,6 @@ Pop-Location
 ```powershell
 $env:GITHUB_ENV='F:/Code/pili/workspace/tmp/github_env.txt'
 pwsh -NoProfile -ExecutionPolicy Bypass -File lib/scripts/build.ps1
-```
-
-Android 构建前临时追加，构建后 `git checkout -- android/gradle.properties` 还原：
-
-```powershell
-Add-Content -Path android/gradle.properties -Value 'kotlin.incremental=false' -Encoding ascii
 ```
 
 ## 签名与跨来源升级校验

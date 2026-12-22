@@ -15,10 +15,10 @@
 origin    https://github.com/ez4mutsumi/PiliPlus.git     # 个人 fork；feat/trial-quality 推送目标与 GitHub Actions 仓库
 upstream  https://github.com/bggRGjQaUbCoE/PiliPlus.git  # 上游主线，rebase 基准
 main      72422c23d  upgrade deps（当前上游基线 upstream/main）
-feat/trial-quality  基于 upstream/main 的功能/音频修复/文档提交（当前共 8 个提交，见 git log）
+feat/trial-quality  基于 upstream/main 的功能/音频修复/文档提交（当前共 9 个提交，见 git log）
 ```
 
-功能补丁序列另存于 `../workspace/patched/trial-quality.mbox`（8 个提交），上游更新后可 `git am` 重新套用。
+功能补丁序列另存于 `../workspace/patched/trial-quality.mbox`（9 个提交），上游更新后可 `git am` 重新套用。
 套用步骤与冲突对照表见 `../workspace/patched/README.md`。
 
 ## 功能原理（改代码前必须理解）
@@ -61,6 +61,7 @@ DASH 地址完整，只在响应里标记 `need_vip`，限制由客户端执行�
 # 统一用 Windows 风格 PATH，bash 里 export 的 PATH 不会正确传给 Windows 子进程
 $env:Path = 'F:\Code\pili\workspace\tmp;F:\CodeEnv\flutter\bin;' + $env:Path
 $env:PUB_HOSTED_URL = 'https://pub.dev'
+$env:PUB_CACHE = 'F:\Cache'        # 固定在 F:，否则 Kotlin 增量编译会因跨盘符失败
 ```
 
 ### 依赖
@@ -111,15 +112,14 @@ flutter build apk --release --split-per-abi --dart-define-from-file=pili_release
 环境要求与坑：
 
 - 先执行 `lib/scripts/patch.ps1 android`（含 Android 专用的 bottom_sheet 补丁）。
-  注意该脚本在 Windows 上查找 `~/.pub-cache`，而本机 pub 缓存在 `%LOCALAPPDATA%\Pub\Cache`，
-  因此 `material_ui` 补丁会因路径不存在而失败（Flutter SDK 补丁本身已应用）。需在真实缓存目录中
-  删除并重新 `flutter pub get` 获取干净的 `material_ui`，再按脚本顺序应用 `lib/scripts/material/*.patch`
-  （Android 额外需要 `bottom_sheet_android.patch`）。
+  脚本优先读取 `$env:PUB_CACHE` 来定位 `material_ui` 缓存，Windows 与 Linux 行为一致，不再需要手工 `git apply`。
+- **`PUB_CACHE` 固定为 `F:\Cache`**（User 环境变量；如果当前进程没有继承，先 `$env:PUB_CACHE='F:\Cache'`）。
+  必须留在 F: 盘（与项目同盘），否则 Kotlin 增量编译会因跨盘符抛
+  `this and base files have different roots` → `Could not close incremental caches`。缓存迁到 F: 后
+  **不要再往 `android/gradle.properties` 加 `kotlin.incremental=false`**。
 - `compileSdk = 37`，SDK 里安装的是 `platforms;android-37.0`，AGP 找的是 `platforms/android-37`。
   已在本机建立目录联接（junction）：
   `mklink /J F:\CodeEnv\AndroidStudioSDK\platforms\android-37 F:\CodeEnv\AndroidStudioSDK\platforms\android-37.0`
-- Kotlin 增量编译在 `F:` 盘会报 `Could not close incremental caches`，构建时在 `android/gradle.properties` 临时加
-  `kotlin.incremental=false`，**构建后还原该文件**（不要提交）。
 - Flutter 的 git 依赖在 Windows 上可能因 MAX_PATH 截断导致缺文件（如 `flutter_inappwebview_android` 少 Java 源码），
   已设置 `git config --global core.longpaths true`；若 pub cache 里出现 `git status` 显示大量 deleted，执行
   `git checkout -- .` 恢复。
